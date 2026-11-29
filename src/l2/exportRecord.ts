@@ -17,6 +17,8 @@ export interface ExportRecord {
     /** Whether attachment acquisition was requested; absent legacy values provide no coverage guarantee. */
     includeAssets?: boolean;
     status: 'ok' | 'partial';
+    /** Exported from preserved local history after the cloud source confirmed remote deletion. */
+    exportedFromLocal?: boolean;
     chatTime?: number;
     otherContentMissing?: boolean;
     sourceTurn?: SourceTurnStatus;

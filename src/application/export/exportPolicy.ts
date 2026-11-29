@@ -66,6 +66,7 @@ export type ExportSource = ExportPendingContent & {
     conversation: ReadonlyDomain;
     requiredIds: ReadonlySet<string>;
     refreshFailed: boolean;
+    remoteDeleted?: boolean;
     fileIds: ReadonlySet<string>;
     folderBaseName?: string;
 };
@@ -100,8 +101,9 @@ export function shouldSkipExport(
     const expiredOnly = record.status === 'partial' && record.otherContentMissing !== true
         && issues !== undefined && issues.length > 0
         && issues.every(issue => resourceIssueKind(issue) === 'expired' && issue.httpStatus === 404);
-    return (record.status === 'ok' || expiredOnly) && comparable(record.chatTime)
-        && comparable(updatedAt) && record.chatTime >= updatedAt;
+    if (record.status !== 'ok' && !expiredOnly) return false;
+    if (record.exportedFromLocal === true) return true;
+    return comparable(record.chatTime) && comparable(updatedAt) && record.chatTime >= updatedAt;
 }
 
 export function isFresh(conversation: ReadonlyDomain): boolean {
@@ -130,6 +132,7 @@ export function buildExportRecord(
         format: request.format,
         includeAssets: request.includeAssets,
         status: partial ? 'partial' : 'ok',
+        ...(item.remoteDeleted ? { exportedFromLocal: true } : {}),
         ...(request.delivery !== 'browserDownload'
             ? { folderBaseName: plan.fileName.replace(/\.[^.]+$/, '') }
             : item.folderBaseName ? { folderBaseName: item.folderBaseName } : {}),

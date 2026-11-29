@@ -38,6 +38,12 @@ function viewStatus(index: DomainConversationIndex, record: ExportRecord | undef
             ? { label: text('Some source attachments unavailable', '部分来源附件无法获取'), className: 'status-unavailable' }
             : { label: text('Some attachments failed', '部分附件获取失败'), className: 'status-unavailable' };
     }
+    if (record.exportedFromLocal) {
+        return {
+            label: text(`Exported from local (${date(record.exportedAt)})`, `已从本地导出（${date(record.exportedAt)}）`),
+            className: 'status-exported',
+        };
+    }
     if (record.chatTime !== undefined && index.updatedAt !== undefined
         && Number.isSafeInteger(record.chatTime) && Number.isSafeInteger(index.updatedAt)
         && index.updatedAt > record.chatTime)
