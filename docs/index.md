@@ -7,7 +7,7 @@ permalink: /
 
 **Free, open-source and locally processed exports of your AI conversations.**
 
-Gemini Exporter exports supported Gemini conversations to portable Markdown, HTML, PDF, Word (DOCX) and JSON files. Source builds also include opt-in experimental ChatGPT, Claude and Grok adapters. The optional Encrypted Vault can back up conversation records to a local folder or to a compatible server you configure.
+Gemini Exporter exports supported Gemini conversations to portable Markdown, HTML, PDF, Word (DOCX) and JSON files. Source builds also include opt-in experimental ChatGPT, Claude and Grok adapters. The Workbench can save files locally or send selected exports directly to Google Drive. The optional Encrypted Vault can back up conversation records to a local folder or to a compatible server you configure.
 
 - [View Gemini Exporter on GitHub](https://github.com/OTLFrostA/gemini-exporter)
 - [Extension Privacy Policy](./PRIVACY_POLICY.html)
@@ -28,7 +28,6 @@ The separate Gemini Exporter Stats automation reads aggregate Google Analytics d
 ## Development documentation
 
 - [Source module map](https://github.com/OTLFrostA/gemini-exporter/blob/main/src/README.md)
-- [Account identity](./account-registry.html) · [Domain type boundaries](./domain-type-boundaries.html)
-- [Document AST](./architecture/document-ast.html) · [DOCX rendering](./architecture/docx-export.html)
-- [Module-unit isolation](./v2-unit-isolation.html) · [Claude source adapter](./claude-support.html) · [Grok source adapter](./grok-support.html)
+- [Architecture specification](./architecture/architecture.html)
+- [Module-unit isolation](./v2-unit-isolation.html)
 - [Tier 2 platform plugins](./tier2-platform-plugins.html) · [Tier 3 exploration checklist](./tier3-exploration-checklist.html)

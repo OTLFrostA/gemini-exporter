@@ -31,12 +31,12 @@ provider page, native RPC, or imported archive
 - **L3b (`src/l3b/`)**: Composes format-neutral `DocumentAst` from trusted `L2` Domain.
 - **L4 (`src/l4/`)**: Plans output paths from metadata first, renders Markdown/HTML/JSON/Typst-PDF/DOCX, packages ZIPs, and delivers files to browser downloads or local folders.
 - **Application (`src/application/`)**: Orchestrates sync, batch import, 5-format export, local cleanup, settings normalization, and the optional Encrypted Vault (`src/application/vault/`). Never imports concrete `l1/client/<platform>/` modules.
-- **Runtime & UI (`src/runtime/`, `src/ui/`)**: Own extension-origin Chrome IPC, sender validation, permissions, content script bootstrapping, Options/Popup/Badge views, and guided onboarding.
+- **Runtime & UI (`src/runtime/`, `src/ui/`)**: Own extension-origin Chrome IPC, sender validation, permissions, content script bootstrapping, Options/Popup/Badge views, and guided onboarding. Options connects the selected Drive account and supplies the runtime Drive writer for manual exports.
 - **Migration (`src/migration/upgradeV1.ts`)**: Independent one-time, nondestructive v1/v1.7 profile upgrade called solely by `src/runtime/background/readiness.ts`.
 
 ## Privacy & Encrypted Vault
 
-Exports run entirely on the user's device with zero developer telemetry. Optional Encrypted Vault (`src/application/vault/`) syncs client-side `AES-256-GCM` (`GEE1`) encrypted conversation records via `src/application/vault/transport/` to an authorized local folder or a user-configured v2 Cloud Vault server. Catalog metadata syncs by default; local Detail bodies are opt-in and original binary attachments are excluded.
+Rendering runs on the device with zero developer telemetry. For manual Google Drive delivery, the extension uploads the generated files and selected attachments to the connected account. Optional Encrypted Vault (`src/application/vault/`) syncs client-side `AES-256-GCM` (`GEE1`) encrypted conversation records via `src/application/vault/transport/` to an authorized local folder or a user-configured v2 Cloud Vault server. Catalog metadata syncs by default; local Detail bodies are opt-in and original binary attachments are excluded.
 
 ## Verification & Governance
 

@@ -1,6 +1,6 @@
 # Privacy Policy for Gemini Exporter
 
-**Last Updated: October 29, 2026**
+**Last Updated: November 28, 2026**
 
 <p align="left">
   <b>English</b> | <a href="#隐私权政策-中文版">简体中文</a>
@@ -12,7 +12,7 @@ Gemini Exporter ("we", "our", or "the Extension") is committed to protecting you
 
 ## 1. Single Purpose & Overview
 
-Gemini Exporter is an open-source, client-side browser extension designed to **export users' own supported AI conversation history into local Markdown, HTML, PDF, Word (DOCX) or JSON files** (with automatic ZIP packaging for multi-file browser downloads). The public product focuses on Google Gemini; source builds also include experimental ChatGPT, Claude and Grok adapters.
+Gemini Exporter is an open-source, client-side browser extension designed to **export users' own supported AI conversation history into Markdown, HTML, PDF, Word (DOCX) or JSON files** (with automatic ZIP packaging for multi-file browser downloads). The public product focuses on Google Gemini; source builds also include experimental ChatGPT, Claude and Grok adapters.
 
 All platform site access is optional and grouped separately for Gemini, ChatGPT, Claude and Grok. In onboarding or **Site access**, select the platforms you want to use and click **Authorize**; only the selected platforms’ conversation and attachment sites are requested together. Source builds include experimental ChatGPT, Claude and Grok adapters. Each uses your existing login directly, without a developer-operated intermediary.
 
@@ -24,6 +24,7 @@ All platform site access is optional and grouped separately for Gemini, ChatGPT,
 - **No Developer Data Collection**: We do not receive, sell, track or analyze your conversation contents or account credentials. The extension itself does store user preferences, local conversation facts and export records on your device for its functionality.
 - **Local Sandbox Execution**: Parsing, rendering, PDF compilation and ZIP packaging run on your device. The PDF engine (Typst) receives structured conversation data in a local sandboxed extension page, not on a remote server.
 - **PDF Rendering Is Local**: PDF rendering and compilation run locally in the browser and do not contact external PDF, font, telemetry, or rendering services. Network access used to retrieve the user's Gemini conversations or referenced attachments remains limited to the source services required for the requested export.
+- **Optional Google Drive export**: When you choose Drive and export, Google receives the selected conversation files and included attachments directly in **My Drive / Gemini Exporter**. The extension saves the destination email locally to reconnect. Files inherit Drive access controls.
 - **Optional Encrypted Vault**: Choose a local encrypted folder or configure a compatible cloud vault server. The vault encrypts conversation catalog records on your device and includes locally stored message bodies only when enabled. Original attachment files are not part of this backup. When you choose a cloud vault, its server receives encrypted records, sync metadata and authentication credentials for that vault, but not your GEK1 master key or plaintext conversation records.
 
 ---
@@ -35,6 +36,7 @@ The Extension requests minimal permissions strictly necessary to perform its adv
 | Permission | Purpose & Justification |
 | :--- | :--- |
 | **`storage` / `unlimitedStorage`** | Saves user preferences, local conversation and export records, and optional vault state on your device. |
+| **`identity`** | Starts Google account authorization for manual Drive export using the per-file `drive.file` scope. |
 | **`activeTab`** | Lets the popup identify the current conversation when you open the extension. |
 | **`scripting`** | Registers and activates source scripts only for platforms with granted site access. |
 | **`webRequest`** | Reads RPC credentials from authorized Gemini tabs for local conversation acquisition without exposing them in page messages. Does not modify requests or grant site access. |
@@ -49,7 +51,7 @@ No platform has mandatory host access or automatically injected source scripts a
 
 ## 4. Fonts & PDF Export
 
-PDFs are compiled locally. The renderer includes bundled fonts and can use available installed fonts when permitted; granting access to installed fonts is not required for a standard export. Font files and conversation content are not uploaded.
+PDFs are compiled locally. The renderer includes bundled fonts and can use available installed fonts when permitted; granting access to installed fonts is not required for a standard export. Rendering uses local fonts and processes conversation content on the device.
 
 A small bundled math font (`NewCMMath-Regular.otf`, GUST Font License) ships with the extension so math formulas render without depending on host fonts.
 
@@ -58,9 +60,9 @@ A small bundled math font (`NewCMMath-Regular.otf`, GUST Font License) ships wit
 ## 5. Third-Party Services & Dependencies
 
 - **Google Gemini (optional)**: After site access is granted, the extension interacts directly with Gemini and its attachment hosts to retrieve your existing conversations and available attachments.
-- **ChatGPT (optional)**: After site access is granted, the extension contacts ChatGPT directly using your existing login. Conversation processing and exported files remain local, without a developer-operated intermediary.
-- **Claude (optional)**: After site access is granted, the extension reads conversations and attachments directly from `claude.ai` using your existing login. Processing and exports remain local.
-- **Grok (optional)**: After site access is granted, the extension reads conversations and available attachments directly from Grok using your existing login. Processing and exports remain local.
+- **ChatGPT (optional)**: After site access is granted, the extension contacts ChatGPT directly using your existing login. Conversation processing runs locally.
+- **Claude (optional)**: After site access is granted, the extension reads conversations and attachments directly from `claude.ai` using your existing login. Conversation processing runs locally.
+- **Grok (optional)**: After site access is granted, the extension reads conversations and available attachments directly from Grok using your existing login. Conversation processing runs locally.
 - **Open-Source Libraries**: We use [JSZip](https://stuk.github.io/jszip/) (client-side JavaScript library) to compress files into `.zip` archives directly within your browser, and the Typst compiler WebAssembly + JS glue (`@myriaddreamin/typst.ts` ecosystem, Apache-2.0) to compile PDFs locally. The bundled NewCMMath font is under the GUST Font License. No external network requests are made by these components.
 
 ---
@@ -92,12 +94,12 @@ If you have questions, concerns, or bug reports regarding this Privacy Policy, p
 
 <h2 id="隐私权政策-中文版">隐私权政策 (中文版)</h2>
 
-**最近更新日期：2026 年 10 月 29 日**
+**最近更新日期：2026 年 11 月 28 日**
 
 Gemini Exporter（以下简称“本扩展”）深知用户隐私的重要性。本隐私政策旨在向您说明本扩展如何处理与保护您的数据。
 
 ### 1. 单一用途声明
-Gemini Exporter 是一款在本地处理导出的开源浏览器扩展，用于**将用户自己的、受支持 AI 平台对话导出为本地 Markdown、HTML、PDF、Word（DOCX）或 JSON 文件**（浏览器多文件下载自动打包 ZIP）。公开产品以 Google Gemini 为主；源码版也包含实验性的 ChatGPT、Claude 和 Grok 适配器。
+Gemini Exporter 是一款在本地处理导出的开源浏览器扩展，用于**将用户自己的、受支持 AI 平台对话导出为 Markdown、HTML、PDF、Word（DOCX）或 JSON 文件**（浏览器多文件下载自动打包 ZIP）。公开产品以 Google Gemini 为主；源码版也包含实验性的 ChatGPT、Claude 和 Grok 适配器。
 
 Gemini、ChatGPT、Claude、Grok 的网站访问权限均为可选项，按平台独立申请。在新手引导或“网站授权”中勾选所需平台并点击“授权”后，一次申请所选平台会话与附件网站的访问权限。源码版包含实验性的 ChatGPT、Claude 和 Grok 适配器，通过现有登录会话直接读取您请求的数据，不经过开发者中转服务器。
 
@@ -106,11 +108,13 @@ Gemini、ChatGPT、Claude、Grok 的网站访问权限均为可选项，按平�
 - **不向开发者收集数据**：我们不接收、出售、追踪或分析对话正文及账号凭据；扩展会在您的本地设备上保存必要的用户设置、对话信息及导出记录。
 - **纯本地运算**：解析、渲染、PDF 编译和 ZIP 打包均在您的设备上完成。PDF 引擎（Typst）在本地沙箱扩展页面中接收结构化对话数据，不向远程服务器发送数据进行渲染。
 - **PDF 渲染为本地行为**：PDF 的排版与编译完全在浏览器本地完成，不会连接外部 PDF、字体、遥测或渲染服务。用户主动导出时，为读取 Gemini 对话及其关联附件，扩展仍可能访问完成该导出所需的 Google/Gemini 来源服务。
+- **可选的 Google Drive 导出**：选择 Drive 并执行导出时，所选会话文件与包含的附件直接上传到目标账号的「我的云端硬盘 / Gemini Exporter」。扩展在本机保存目标邮箱以便重新连接。文件沿用 Drive 的访问控制。
 - **可选的端到端加密保险箱**：您可选择本地加密文件夹，或配置兼容的云同步服务器。会话目录在您的设备上加密；只有开启相应选项才会包含本地已保存的聊天正文，不包含原始附件文件。选择云同步时，服务器会收到加密记录、同步元数据和保险箱认证凭据，但不会收到您的 GEK1 主密钥或明文对话记录。
 
 ### 3. 权限申请合理性说明
 本扩展仅申请实现上述导出功能所必需的最小权限：
 - **`storage` / `unlimitedStorage`**：在您的设备上保存用户偏好、会话和导出记录，以及可选的保险箱状态。
+- **`identity`**：手动连接 Drive 时启动 Google 账号授权，申请文件级 `drive.file` 范围。
 - **`activeTab`**：打开扩展弹窗时，用于识别当前标签页中的对话。
 - **`scripting`**：仅为已授权平台注册、激活来源脚本。
 - **`webRequest`**：从已授权的 Gemini 标签页读取 RPC 凭据，以便在本机获取会话，无需通过页面消息公开凭据。此权限不会修改请求或授予网站访问权。
@@ -122,7 +126,7 @@ Gemini、ChatGPT、Claude、Grok 的网站访问权限均为可选项，按平�
 安装时不强制授予任何平台的网站访问权，也不自动注入来源脚本。连接一个平台不会授权其他平台。平台密码和会话令牌不会写入本地会话数据库。
 
 ### 4. 字体与 PDF 导出
-PDF 在浏览器本地编译，提供内置字体，并可在获得授权时使用本机可用字体；标准导出不依赖授予读取本机字体的权限。字体文件及对话内容不会上传。
+PDF 在浏览器本地编译，提供内置字体，并可在获得授权时使用本机可用字体；标准导出不依赖授予读取本机字体的权限。排版时使用本地字体，在设备上处理对话内容。
 
 扩展自带一个小型数学字体（`NewCMMath-Regular.otf`，GUST Font License），保证公式渲染不依赖宿主字体。
 
@@ -138,9 +142,3 @@ PDF 在浏览器本地编译，提供内置字体，并可在获得授权时使�
 ### 7. 源码完全开源受监督
 本扩展源码在 GitHub 完全公开透明，欢迎任何人审计与监督：  
 👉 **<https://github.com/OTLFrostA/gemini-exporter>**
-
-### Experimental manual Google Drive delivery / 实验性手动 Google Drive 导出
-
-In the separately configured test build, selecting a Drive folder and clicking Export sends the selected export file (including chosen attachments) directly to the chosen folder in the connected account. Chrome manages OAuth authorization with the per-file drive.file scope. Gemini Exporter does not grant sharing permissions or schedule uploads. Existing Drive files remain subject to the user's Drive settings.
-
-在单独配置的测试版中，用户连接 Google Drive、选择目标文件夹并点击导出后，本次导出的文件（含选择的附件）会直接上传到该账号的目标文件夹。Chrome 管理使用 drive.file 范围的 OAuth 授权。扩展不会变更文件分享权限或安排定时上传。Drive 上的文件由用户自己的 Drive 设置管理。

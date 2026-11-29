@@ -44,7 +44,7 @@ shared      ──► (none)
 
 ### 2.2 Account Registry & `ConversationKey`
 - Every conversation is uniquely identified by `ConversationKey = { accountId: string, conversationId: string }`, where `accountId` is a device-local Registry UUID (`src/l2/accountRegistry.ts`), never a transient URL slot (`/u/0/`) or email address.
-- Deletions require an identified (non-`default`) account, a source-verified receipt, and atomic removal of Index, Detail, and ExportRecord for the exact `ConversationKey` without affecting other accounts.
+- Deletions observed on the provider page require an identified (non-`default`) account, a source-verified receipt, and atomic removal of Index, Detail, and ExportRecord for the exact `ConversationKey` without affecting other accounts.
 - `Detail` quality (`complete` / `partial` / `unknown`) is computed uniformly via `contentQuality()` (`src/l1/parsers/qualityEvidence.ts`). `selectConversationDetail` symmetrically prefers `complete` over `partial`/`unknown` regardless of admission order.
 - `CoverageAdmission` serializes `recordPageCoverage` / `hasTrustedBoundary` per `(accountId, streamId)` with a `resetEpoch` guard against post-clear session resurrection, and `CoverageSession` never evicts the `null` anchor page at the 2,000-page cap.
 
@@ -74,6 +74,7 @@ All four supported platforms (`gemini`, `chatgpt`, `grok`, `claude`) share one d
 
 ### 4.3 Metadata-First Export Pipeline (`Application/Export` + `L4`)
 - **Path Planning Before Bytes (`src/l4/packaging/`)**: Output paths and failure placeholders are planned from trusted Domain metadata before acquiring attachment bytes. Folder exports reuse existing local attachment files by path without re-downloading.
+- **Google Drive delivery**: Options connects the destination account through `src/runtime/capabilities/driveAccountAuthorization.ts`. The writer in `googleDriveDelivery.ts` resolves the destination folder on the first write, uploads files individually, and verifies their metadata before confirming delivery.
 - **Linked Folder Delivery & `retireChain`**: For `folderWriter` exports, documents are written first and updated in place once attachments resolve. Zero-attachment items finalize cleanly without orphaning `retireChain` or blocking on `downstreamSemaphore`.
 - **Bounded Concurrency & Memory Release**:
   - Secondary `needsResourceRefresh` detail fetches route through `detailPrefetchSemaphore`.
