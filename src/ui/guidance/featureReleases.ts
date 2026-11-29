@@ -5,6 +5,7 @@ type FeatureReleaseConfig =
 // Existing product announcements, newest first. Do not infer announcements from releases.
 // Only explicitly approved v2 announcements belong here; do not replay legacy v1 releases.
 export const FEATURE_RELEASES: FeatureReleaseConfig[] = [
+    { version: '2.2.0', stepId: 'google_drive' },
     { version: '2.1.0', kind: 'platforms' },
     { version: '2.0.0', kind: 'upgrade' },
 ];

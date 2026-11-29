@@ -13,7 +13,11 @@ test('feature version comparison uses numeric components at the current shared o
     for (const [a, b, expected] of [['1.10.0', '1.9.0', true], ['1.5.0', '1.5.0', false], ['1.4.0', '1.5.0', false], ['2.0.0', '1.99.99', true]] as const) assert.equal(isVersionGreater(a, b), expected);
 });
 test('featureReleases - latest eligible release arbitration excludes old, future and unusable baselines', () => {
-    assert.deepEqual(FEATURE_RELEASES, [{ version: '2.1.0', kind: 'platforms' }, { version: '2.0.0', kind: 'upgrade' }], 'only approved v2 announcements are eligible');
+    assert.deepEqual(FEATURE_RELEASES, [
+        { version: '2.2.0', stepId: 'google_drive' },
+        { version: '2.1.0', kind: 'platforms' },
+        { version: '2.0.0', kind: 'upgrade' },
+    ], 'only approved v2 announcements are eligible');
     assert.equal(getLatestEligibleFeature('1.4.0', '1.8.1'), null);
     // Supply explicit announcements only for testing the arbitration algorithm.
     const previous = FEATURE_RELEASES.slice();
@@ -97,6 +101,14 @@ test('2.1 highlights are eligible for upgrades and not replayed for seen or fres
     for (const previous of ['1.8.1', '2.0.0', '2.0.1'])
         assert.deepEqual(getLatestEligibleFeature(previous, '2.1.0'), { version: '2.1.0', kind: 'platforms' });
     for (const previous of ['2.1.0', 'invalid']) assert.equal(getLatestEligibleFeature(previous, '2.1.0'), null);
+});
+test('Options uses localized Google Drive copy for the 2.2 update notice', async () => {
+    page = await browser.newPage();
+    await mount(page, 'options', { manifestVersion: '2.2.0', settings: { language: 'zh', lastSeenFeatureVersion: '2.1.2' } });
+    await page.getByRole('heading', { name: '保存到 Google Drive', exact: true }).waitFor();
+    assert.match(await page.locator('.tour-content').innerText(), /我的云端硬盘/);
+    await page.getByRole('button', { name: '知道了', exact: true }).click();
+    assert.equal(await page.locator('.tour-popover').count(), 0);
 });
 test('installation tutorial starts with authorization and continues through account switching', async () => {
     page = await browser.newPage();

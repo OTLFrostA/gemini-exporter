@@ -63,6 +63,16 @@ export const PLATFORM_STEPS: TourStep[] = [
         hint: () => text('Try Site access, or choose Next.', '点击「网站授权」试试看，或使用「下一步」。') },
     ACCOUNT_STEP,
 ];
+export const DRIVE_RELEASE_STEP: TourStep = {
+    id: 'google_drive',
+    target: target('driveDeliveryCard'),
+    placement: 'right',
+    title: () => text('Save to Google Drive', '保存到 Google Drive'),
+    description: () => text(
+        'Choose Google Drive under Export to, then connect your Google account to save exported conversations directly to the Gemini Exporter folder in My Drive.',
+        '在「导出到」中选择 Google Drive，连接 Google 账号后，即可将导出的对话直接保存到「我的云端硬盘」中的 Gemini Exporter 文件夹。',
+    ),
+};
 export const AUTHORIZATION_STEP: TourStep = { id: 'connect', target: () => null, title: () => text('Authorize AI platforms', '授权 AI 平台'), description: () => text('Select the platforms you want to use, then authorize their conversation and attachment sites in Chrome.', '勾选需要使用的平台，然后通过 Chrome 授权访问其会话与附件网站。') };
 export const STEPS: TourStep[] = [
     AUTHORIZATION_STEP,
