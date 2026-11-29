@@ -185,12 +185,17 @@ test('confirmed remote Detail deletion preserves local snapshot and exports norm
     };
     const result = await runExport(request());
     assert.equal(result.exported, 1);
-    assert.equal(result.partial, 1);
+    assert.equal(result.partial, 0);
     assert.deepEqual(result.failed, []);
     assert.deepEqual(seenOptions, [{ preserveLocalOnNotFound: true }]);
     assert.deepEqual(events, ['refresh', 'delivery', 'record:first']);
+    assert.equal(records.get(address(key()))?.status, 'ok');
+    assert.equal(records.get(address(key()))?.exportedFromLocal, true);
     assert.equal(records.get(address(key()))?.chatTime, 90);
     assert.equal(deliveries.length, 1);
+    const second = await runExport(request({ skipUnchanged: true }));
+    assert.equal(second.skipped, 1);
+    assert.equal(second.exported, 0);
 });
 test('confirmed remote Detail deletion still fails the Key when no local Detail exists', async () => {
     records.set(address(key()), previous);

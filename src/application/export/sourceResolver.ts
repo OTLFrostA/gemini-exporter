@@ -96,6 +96,7 @@ export function describeExportSource(
     snapshot: ReadonlyDomain,
     refreshFailed: boolean,
     folderBaseName?: string,
+    remoteDeleted?: boolean,
 ): ExportSource {
     const view: ExportPendingContent = request.format === 'json'
         ? { format: 'json' }
@@ -109,6 +110,7 @@ export function describeExportSource(
         account,
         conversation: snapshot,
         refreshFailed,
+        ...(remoteDeleted ? { remoteDeleted: true } : {}),
         requiredIds: request.includeAssets ? references.referencedIds : new Set<string>(),
         fileIds: references.fileIds,
         ...(folderBaseName ? { folderBaseName } : {}),

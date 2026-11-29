@@ -123,8 +123,8 @@ export async function executeExportWithSession(
 
     const renderGroup = async (item: PendingExport, plan: ExportPathPlan): Promise<ExportGroup> => {
         const { conversation, prepared, key } = item;
-        let otherContentMissing = item.refreshFailed || conversation.detail.quality.status !== 'complete';
-        emitDetailDiagnostics(conversation, key, diagnose);
+        let otherContentMissing = !item.remoteDeleted && (item.refreshFailed || conversation.detail.quality.status !== 'complete');
+        if (!item.remoteDeleted) emitDetailDiagnostics(conversation, key, diagnose);
         const failures = Object.fromEntries([...prepared].filter((entry): entry is [string, ResourceFailure] => !entry[1].ok));
         for (const failure of Object.values(failures)) {
             diagnose({
@@ -309,7 +309,12 @@ export async function executeExportWithSession(
                     if (refreshFailure) throw refreshFailure.error;
                     throw new OperationError('DETAIL_UNAVAILABLE', 'No usable local Detail');
                 }
-                const source: ExportSource = describeExportSource(request, key, account, conversation, refreshFailed, record?.folderBaseName);
+                const remoteDeleted = Boolean(
+                    refreshFailure
+                    && (operationIssue(refreshFailure.error).code === 'CONVERSATION_NOT_FOUND'
+                        || (refreshFailure.error instanceof Error && refreshFailure.error.message === 'conversation_not_found')),
+                );
+                const source: ExportSource = describeExportSource(request, key, account, conversation, refreshFailed, record?.folderBaseName, remoteDeleted);
                 options.onConversationPrepared?.(key);
 
                 const prepare = (targetSource: ExportSource, targetPlan: ExportPathPlan | undefined, prev?: PendingExport['prepared']) =>
