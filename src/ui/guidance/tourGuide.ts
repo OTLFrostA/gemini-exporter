@@ -1,4 +1,4 @@
-import { STEPS, PLATFORM_STEPS, AUTHORIZATION_STEP } from './tourSteps.js';
+import { STEPS, PLATFORM_STEPS, AUTHORIZATION_STEP, DRIVE_RELEASE_STEP } from './tourSteps.js';
 import { text } from '../shared/settings.js';
 import { mountPlatformAuthorization } from '../shared/platformAuthorization.js';
 import { platformDisplayName, type SourcePlatform } from '../../shared/platformHosts.js';
@@ -596,7 +596,7 @@ function showPlatformHighlights(): boolean {
 }
 function startFeatureSpotlight(version: string, stepId: string, dismissed: () => void): boolean {
     if (modalOpen()) return false;
-    const step = STEPS.find(item => item.id === stepId);
+    const step = stepId === DRIVE_RELEASE_STEP.id ? DRIVE_RELEASE_STEP : STEPS.find(item => item.id === stepId);
     const target = step?.target();
     if (!step || !target || !target.getClientRects().length) return false;
     mode = 'spotlight';

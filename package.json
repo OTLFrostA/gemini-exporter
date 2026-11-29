@@ -1,6 +1,6 @@
 {
   "name": "gemini-exporter",
-  "version": "2.1.2",
+  "version": "2.2.0",
   "description": "100% Free & open-source • 100% local, no tracking • One-click export all chats • PDF, HTML & Markdown • Hands-off background export",
   "scripts": {
     "build": "node build.js",

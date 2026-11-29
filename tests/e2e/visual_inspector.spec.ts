@@ -146,17 +146,18 @@ test('manual Tour opens and closes without obsolete v1 tour-state persistence', 
     await expect(page.locator('.tour-popover')).toHaveCount(0);
 });
 
-test('approved 2.1 upgrade highlights shows once without resurrecting retired v1 feature tips', async ({ context, extensionId }) => {
+test('the Google Drive update notice takes precedence over older releases and shows once', async ({ context, extensionId }) => {
     const page = await workbench(context, extensionId);
     await page.evaluate(async () => Reflect.get(globalThis, 'uiFixture').updateSettings({ lastSeenFeatureVersion: '1.4.0' }));
     await page.reload(); await exposeUIStorage(page);
     await expect(page.locator('body')).toHaveAttribute('data-busy', 'false');
-    await expect(page.locator('.tour-popover h2')).toHaveText('Multi-platform support (Beta)');
+    await expect(page.locator('.tour-popover h2')).toHaveText('Save to Google Drive');
     await expect.poll(async () => (await page.evaluate(async () =>
-        Reflect.get(globalThis, 'uiFixture').getSettings())).lastSeenFeatureVersion).toBe('2.1.0');
-    await page.locator('#tourNextBtn').click();
-    await page.locator('#tourNextBtn').click();
-    await page.getByRole('button', { name: 'Start using', exact: true }).click();
+        Reflect.get(globalThis, 'uiFixture').getSettings())).lastSeenFeatureVersion).toBe('2.2.0');
+    await expect(page.locator('.tour-content')).toContainText('Gemini Exporter folder in My Drive');
+    await expect(page.locator('.tour-spotlight')).toBeVisible();
+    await expect(page.locator('#driveDeliveryRadio')).not.toBeChecked();
+    await page.getByRole('button', { name: 'Got it', exact: true }).click();
     await page.reload(); await exposeUIStorage(page);
     await expect(page.locator('.tour-popover')).toHaveCount(0);
     await page.locator('#btnTourGuide').click();
