@@ -6,7 +6,13 @@
 <title>Gemini Exporter</title>
 <link rel="stylesheet" href="/src/ui/guidance/tourGuide.css">
 <style>
-#status { white-space: pre-line; }
+#status, #scanStatus { white-space: pre-line; font-variant-numeric: tabular-nums; }
+#progText, #btnExport, #selectedStat, #skipSelectedHint, #exportFailureTitle { font-variant-numeric: tabular-nums; }
+.export-progress-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:6px 4px;border-radius:8px;background:var(--card-inner);border:1px solid var(--border);}
+.export-progress-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:0;}
+.export-progress-label{font-size:10px;line-height:1.25;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
+.export-progress-value{font-size:14px;font-weight:700;line-height:1.25;color:var(--text);font-variant-numeric:tabular-nums;}
+.export-progress-backoff{margin-top:4px;font-size:11px;line-height:1.4;color:var(--warn);font-variant-numeric:tabular-nums;}
   :root{
     --bg:#090a10;
     --card:#12131d;
@@ -28,7 +34,7 @@
   .row{display:flex;gap:14px;flex:1;overflow:hidden;}
   .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:0;display:flex;flex-direction:column;}
   .card-left{flex:0 0 365px !important;width:365px !important;min-width:365px !important;max-width:365px !important;gap:8px;overflow:hidden;}
-  .card-left-scroll{display:flex;flex-direction:column;flex:1;min-height:0;gap:8px;overflow-y:auto;scrollbar-gutter:stable;padding-right:2px;}
+  .card-left-scroll{display:flex;flex-direction:column;flex:1;min-height:0;gap:8px;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding-right:2px;}
   .card-left-scroll > *{flex-shrink:0;}
   .export-action-dock{display:flex;flex-direction:column;gap:6px;flex:none;padding-top:10px;border-top:1px solid var(--border);background:var(--card);}
   .header-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
@@ -43,7 +49,7 @@
   .list-empty-desc{font-size:12px;max-width:300px;line-height:1.5;}
   .search-clear-btn{flex:none;width:18px;height:18px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted);font-size:14px;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;}
   .search-clear-btn:hover{background:var(--card);color:var(--text);}
-  .skip-hint{font-size:11px;color:var(--muted);opacity:.85;}
+  .skip-hint{font-size:11px;color:var(--muted);opacity:.85;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .card-right{flex:1 1 0 !important;min-width:0 !important;overflow:hidden;}
   .label{font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:600;letter-spacing:.02em}
   .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
@@ -276,7 +282,7 @@
   .bar{height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .25s}
   .progress.indeterminate .bar{width:30% !important;animation:ui-scan-loading 1.5s linear infinite;transition:none}
   @keyframes ui-scan-loading{from{transform:translateX(-100%)}to{transform:translateX(350%)}}
-  .log{font-size:12px;color:var(--muted);white-space:pre-wrap;max-height:160px;overflow:auto;background:var(--card-inner);border:1px solid var(--border);border-radius:8px;padding:8px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace}
+  .log{font-size:12px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card-inner);border:1px solid var(--border);border-radius:8px;padding:8px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace}
   .badge{display:inline-block;background:#171929;border:1px solid var(--border);color:#a5b4fc;padding:2px 8px;border-radius:99px;font-size:11px;margin-left:6px}
   select{background:var(--card-inner);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:7px 10px}
   select:focus{border-color:var(--border-focus);outline:none}
@@ -287,7 +293,9 @@
   [hidden] { display:none !important; }
   #list .open-link { padding:0 6px;color:var(--muted);flex:none;text-decoration:none; }
   #list .open-link:hover { color:var(--accent2); }
-  #list .status-tag {font-size:10px;padding:2px 6px;border-radius:4px;border:1px solid var(--border-focus);margin-left:6px;}
+  #list .item-title-row{min-width:0;}
+  #list .item-meta-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-height:20px;margin-top:2px;}
+  #list .status-tag {font-size:10px;padding:1px 6px;border-radius:4px;border:1px solid var(--border-focus);margin-left:0;font-variant-numeric:tabular-nums;}
   #list .status-exported {color:#34d399;border-color:#165846;background:#11362f;}
   #list .status-updated {color:#fcd34d;border-color:#80672d;background:#362e19;}
   #list .status-failed {color:#fca5a5;border-color:#713b3b;background:#351b23;}
@@ -296,10 +304,10 @@
   .attachment-issues {font-size:12px;margin-top:6px;overflow-wrap:anywhere;}
   .attachment-issues summary {cursor:pointer;}
   #list .status-partial {color:#fca5a5;border-color:#713b3b;background:#351b23;}
-  #list .meta {font-size:11px;color:var(--muted)}
+  #list .meta {font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;}
 
   .conversation-toolbar{display:flex;align-items:center;gap:8px;flex:none;min-height:34px;}
-  .conversation-toolbar #btnSyncAll{height:32px;flex:none;padding:4px 11px;font-size:12px;border-radius:8px;}
+  .conversation-toolbar #btnSyncAll{height:32px;min-width:86px;flex:none;padding:4px 11px;font-size:12px;border-radius:8px;}
   .conversation-source{width:clamp(132px,16vw,188px);min-width:120px;flex:none;}
   .conversation-source #accountIdSelect{width:100%;height:32px;min-width:0;padding:4px 9px;font-size:12px;white-space:nowrap;text-overflow:ellipsis;}
   .conversation-source #accountName{height:32px;align-items:center;padding:0 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--card-inner);border:1px solid var(--border);border-radius:8px;}
@@ -320,18 +328,19 @@
   #moreActionsMenu #openaiImportHint{white-space:normal;line-height:1.5;}
   #moreActionsMenu .menu-divider{height:1px;background:var(--border);margin:6px 4px;}
   #localDataControls{display:flex;flex-direction:column;gap:0;}
-  .conversation-selection{display:flex;align-items:center;gap:9px;flex:none;min-height:26px;margin:8px 1px 4px;padding:0 9px;color:var(--muted);}
+  .conversation-selection{display:flex;align-items:center;flex-wrap:nowrap;overflow:hidden;gap:9px;flex:none;min-height:26px;margin:8px 1px 4px;padding:0 9px;color:var(--muted);}
   .conversation-selection .stat{font-size:11px;}
+  .conversation-selection #selectedStat{flex:none;white-space:nowrap;}
   .hidden-selection-notice{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:none;margin:0 0 10px;padding:9px 12px;border:1px solid var(--border-focus);border-radius:8px;background:var(--card);font-size:12px;color:var(--text);}
   .hidden-selection-notice[hidden]{display:none;}
   .hidden-selection-notice span{flex:1;min-width:180px;}
   .conversation-selection #btnSelectAll{width:14px;height:14px;margin:0;flex:none;cursor:pointer;accent-color:var(--accent);}
   .conversation-selection #btnSelectAll:disabled{cursor:default;opacity:.45;}
-  #list{border:0;border-radius:0;background:transparent;padding:2px 0;}
+  #list{border:0;border-radius:0;background:transparent;padding:2px 0;overscroll-behavior:contain;}
   @media(max-width:1100px){
     .conversation-toolbar{gap:5px;}
     .conversation-source{width:132px;min-width:110px;}
-    .conversation-toolbar #btnSyncAll{padding-inline:8px;font-size:11px;}
+    .conversation-toolbar #btnSyncAll{min-width:74px;padding-inline:8px;font-size:11px;}
     .conversation-toolbar #chatFilterSelect{width:110px;font-size:11px;}
   }
   @media(max-width:900px){
@@ -340,7 +349,8 @@
     .row{flex-direction:column;overflow:visible;}
     .card-left{flex:none !important;width:100% !important;min-width:0 !important;max-width:none !important;overflow:visible;}
     .card-left-scroll{overflow:visible;}
-    .card-right{min-height:420px;}
+    .card-right{min-height:240px;overflow:visible;}
+    #list{overflow-y:visible !important;}
     .conversation-toolbar{flex-wrap:wrap;}
     .conversation-search{min-width:160px;}
   }
@@ -469,7 +479,7 @@
       <div id="cloudVaultSummary" class="cloud-vault-summary">跨设备加密同步本地数据库（非可读文档导出）</div>
     </div>
 
-    <div id="logSection" class="dev-only" style="display:flex; flex-direction:column; gap:8px; flex:1; min-height:90px; overflow:hidden; margin-top:4px;">
+    <div id="logSection" class="dev-only" style="display:flex; flex-direction:column; gap:8px; flex:none; margin-top:4px;">
       <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; flex:none;">
         <select id="logLevel" class="page-select" title="级别" data-i18n-title="logLevelTitle" style="font-size:11px; padding:4px 6px; border-radius:6px; background:var(--card-inner);">
           <option value="all" data-i18n="logLevelAll">全部日志</option>
@@ -482,7 +492,7 @@
         <button id="btnClearLog" class="ghost small" style="padding:3px 8px; font-size:11px;" data-i18n="btnClearLog">清空</button>
         <button id="btnExportDiag" class="ghost small dev-only" data-i18n="btnExportDiag" data-i18n-title="btnExportDiagTip" title="导出本次同步底层的详细诊断报告 (包含翻页游标、请求体与停滞原因)" style="color:var(--diagnostic-text, #78a9ff); padding:3px 8px; font-size:11px;">导出诊断</button>
       </div>
-      <div id="log" class="log" style="flex:1; overflow-y:auto;" data-i18n="logReady">就绪</div>
+      <div id="log" class="log" data-i18n="logReady">就绪</div>
     </div>
 
    </div>

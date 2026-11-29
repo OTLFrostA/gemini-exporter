@@ -280,7 +280,7 @@ export async function executeExportWithSession(
                         if (error instanceof Error && error.message === 'conversation_not_found' && !before) throw error;
                         if (error instanceof ConfirmedSourceEmptyError) {
                             result.skipped++;
-                            diagnose({ key, stage: 'source_refresh', code: 'SOURCE_CONVERSATION_EMPTY', message: error.message });
+                            diagnose({ key, stage: 'source_refresh', severity: 'info', code: 'SOURCE_CONVERSATION_EMPTY', message: error.message });
                             report({ key, status: 'skipped' });
                             continue;
                         }

@@ -97,7 +97,17 @@ export type SourceResourceContext = ReturnType<typeof createSourceResourceContex
 export async function acquireSourceResource(asset: DomainAsset, signal?: AbortSignal,
     onDiagnostic?: (diagnostic: Diagnostic) => void, platform?: SourcePlatform): Promise<ResourceBytes> {
     signal?.throwIfAborted();
-    if (!asset.sourceUri || !/^(https:\/\/|data:)/i.test(asset.sourceUri)) throw new OperationError('RESOURCE_LOCATOR_UNAVAILABLE', 'No supported source locator');
+    if (!asset.sourceUri || !/^(https:\/\/|data:)/i.test(asset.sourceUri)) {
+        const schemeMatch = asset.sourceUri ? /^([a-z][a-z0-9+.-]*):/i.exec(asset.sourceUri.trim()) : null;
+        const locatorKind = !asset.sourceUri ? 'missing' : schemeMatch ? schemeMatch[1].toLowerCase() : 'relative';
+        emitDiagnostic(onDiagnostic, {
+            severity: 'info',
+            code: 'RESOURCE_LOCATOR_REJECTED',
+            message: 'Unsupported source attachment locator',
+            details: { locatorKind, assetKind: asset.kind },
+        });
+        throw new OperationError('RESOURCE_LOCATOR_UNAVAILABLE', 'No supported source locator');
+    }
     const remoteImage = asset.kind === 'image' && /^https:/i.test(asset.sourceUri);
     if (remoteImage && (!platform || !isPlatformImageUrl(platform, asset.sourceUri))) {
         throw new OperationError('RESOURCE_LOCATOR_UNAVAILABLE', 'Image is outside the source platform');

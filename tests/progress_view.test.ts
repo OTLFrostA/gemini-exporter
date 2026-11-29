@@ -38,7 +38,7 @@ test('body delivery advances its counter while attachments remain active, and ca
         h.exportOptions.onBodyDelivered(key);
         h.exportOptions.onResourceProgress({ key, completed: 0, total: 2, downloaded: 0 });
     });
-    assert.equal(await page.locator('#progText').textContent(), 'Prepared 1 conversation · delivered 1 document · downloaded 0 attachments');
+    assert.deepEqual(await page.locator('#progText .export-progress-cell').allInnerTexts(), ['Prepared\n1', 'Delivered\n1', 'Attachments\n0']);
     assert.equal(await page.locator('body').getAttribute('data-busy'), 'true');
     assert.equal(await page.locator('#splitDeliveryHint').count(), 0);
     assert.equal(await page.locator('.status-exported').count(), 0);
@@ -46,6 +46,33 @@ test('body delivery advances its counter while attachments remain active, and ca
     await page.evaluate(() => Reflect.get(window, 'harness').finishExport());
     await page.waitForFunction(() => document.body.dataset.busy !== 'true');
     assert.match(await page.locator('#status').textContent() ?? '', /Cancelled; Documents already delivered: 1/);
+}));
+
+test('export progress grid maintains constant height across digit growth and log avoids nested vertical scrolling', () => withPage(async page => {
+    await mount(page, 'options', { holdExport: true, settings: { language: 'zh', developerMode: true } });
+    const logOverflowY = await page.locator('#log').evaluate(el => getComputedStyle(el).overflowY);
+    assert.equal(logOverflowY, 'visible');
+    await page.locator('#btnSelectAll').click();
+    await page.locator('#btnExport').click();
+    await page.evaluate(() => {
+        const h = Reflect.get(window, 'harness');
+        const key = h.exports[0].keys[0];
+        h.exportOptions.onResourceProgress({ key, completed: 0, total: 1, downloaded: 0 });
+    });
+    const heightAtSingleDigit = await page.locator('#progText').evaluate(el => el.getBoundingClientRect().height);
+    assert.ok(heightAtSingleDigit > 0);
+    await page.evaluate(() => {
+        const h = Reflect.get(window, 'harness');
+        const key = h.exports[0].keys[0];
+        for (let i = 0; i < 120; i++) h.exportOptions.onConversationPrepared({ accountId: key.accountId, conversationId: `c_${i}` });
+        for (let i = 0; i < 95; i++) h.exportOptions.onBodyDelivered({ accountId: key.accountId, conversationId: `c_${i}` });
+        h.exportOptions.onResourceProgress({ key, completed: 1362, total: 1362, downloaded: 1362 });
+    });
+    const heightAtFourDigits = await page.locator('#progText').evaluate(el => el.getBoundingClientRect().height);
+    assert.equal(heightAtFourDigits, heightAtSingleDigit);
+    await page.locator('#btnCancel').click();
+    await page.evaluate(() => Reflect.get(window, 'harness').finishExport());
+    await page.waitForFunction(() => document.body.dataset.busy !== 'true');
 }));
 
 test('current progress status displays committed counts, final result and clears busy controls', () => withPage(async page => {
