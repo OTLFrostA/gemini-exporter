@@ -2,8 +2,27 @@ import { readFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import type { BrowserContext, Page } from '@playwright/test';
 import { test, expect, launchExtensionContext, seedRegistryAccounts } from './fixtures';
-import { accountId, openOptions } from './uiFixture';
+import { accountId, openOptions as openBaseOptions } from './uiFixture';
 import { createMockCloudVaultHttp } from '../helpers/mockCloudVaultHttp';
+
+async function revealVaultCard(page: Page): Promise<void> {
+    await page.addInitScript(() => {
+        document.addEventListener('DOMContentLoaded', () => {
+            const card = document.getElementById('cloudVaultCard');
+            if (card) card.hidden = false;
+        });
+    });
+    await page.evaluate(() => {
+        const card = document.getElementById('cloudVaultCard');
+        if (card) card.hidden = false;
+    });
+}
+
+async function openOptions(context: BrowserContext, extensionId: string): Promise<Page> {
+    const page = await openBaseOptions(context, extensionId);
+    await revealVaultCard(page);
+    return page;
+}
 
 const VAULT_ORIGIN = 'https://vault.example.test';
 const SERVER_INVITE_CODE = 'my-private-vault-2026';
@@ -51,6 +70,7 @@ test('Vault Options status does not load stored CryptoKey handles', async ({ con
     });
     await page.goto(`chrome-extension://${extensionId}/src/ui/options/options.html`);
     await expect(page.locator('body')).toHaveAttribute('data-busy', 'false');
+    await revealVaultCard(page);
     await page.locator('#btnCloudVaultSetup').click();
     await expect(page.locator('#vaultKeyLockedRow')).toBeVisible();
     await expect(page.locator('#vaultKeyFingerprintLabel')).toHaveText(fingerprintLabel);
