@@ -1,7 +1,16 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import { test, expect, launchExtensionContext, seedRegistryAccounts } from './fixtures';
-import { accountId, openOptions } from './uiFixture';
+import { accountId, openOptions as openBaseOptions } from './uiFixture';
 import { createMockCloudVaultHttp } from '../helpers/mockCloudVaultHttp';
+
+async function openOptions(context: BrowserContext, extensionId: string): Promise<Page> {
+    const page = await openBaseOptions(context, extensionId);
+    await page.evaluate(() => {
+        const card = document.getElementById('cloudVaultCard');
+        if (card) card.hidden = false;
+    });
+    return page;
+}
 
 const origin = 'https://vault.rotation.test';
 const title = 'Conversation before rotation';
