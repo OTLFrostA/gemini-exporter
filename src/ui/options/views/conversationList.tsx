@@ -101,13 +101,15 @@ function ConversationRow({ row, disabled, provider, developerMode, onSelect }: O
             }}
             onChange={event => onSelect(id, event.currentTarget.checked, false)} />
         <div style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}>
-            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
+            <div className="item-title-row">
                 <span className="chat-title title" style={index.title ? undefined : { color: 'var(--warn)' }}>{index.title || id}</span>
+            </div>
+            <div className="item-meta-row">
+                <small className="meta">{[
+                    date(indexActivityTime(index)), record ? `${text('Last export', '上次导出')} · ${record.format}` : '',
+                ].filter(Boolean).join(' · ')}</small>
                 {status.className && <span className={`status-tag ${status.className}`}>{status.label}</span>}
             </div>
-            <small className="meta" style={{ display: 'block' }}>{[
-                date(indexActivityTime(index)), record ? `${text('Last export', '上次导出')} · ${record.format}` : '',
-            ].filter(Boolean).join(' · ')}</small>
             {note && <div className="source-turn-status">{note}</div>}
             {developerMode && !!record?.attachmentIssues?.length && <details className="attachment-issues" onClick={event => event.stopPropagation()}>
                 <summary>{text(`Attachment details (${record.attachmentIssues.length})`, `附件详情（${record.attachmentIssues.length}）`)}</summary>

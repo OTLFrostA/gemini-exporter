@@ -31,7 +31,7 @@ import { handlePlatformArchiveImport } from './controllers/takeoutController.js'
 import { createWorkbenchScanController } from './controllers/workbenchScanController.js';
 import { ConversationViewState } from './state/conversationsStore.js';
 import { ExportIssueCollector } from './state/exportIssues.js';
-import type { ForegroundTask, TaskFeedback, UiMessage } from './state/foregroundTask.js';
+import type { ExportProgressMetrics, ForegroundTask, TaskFeedback, UiMessage } from './state/foregroundTask.js';
 import { confirmCleanup } from './views/cleanupPrompt.js';
 import { showDirectWritePrompt } from './views/directWritePrompt.js';
 import { copyExportFailures } from './views/exportFailures.js';
@@ -193,9 +193,9 @@ async function initWorkbench(): Promise<void> {
             takeoutCount: scanState.takeoutCount,
         });
     };
-    const progress = (message: UiMessage, nextPercent?: number) => {
+    const progress = (message: UiMessage, nextPercent?: number, metrics?: () => ExportProgressMetrics) => {
         if (foreground.kind === 'idle' || foreground.phase !== 'running' || foreground.controller.signal.aborted) return;
-        feedback = { kind: 'progress', message };
+        feedback = { kind: 'progress', message, ...(metrics ? { metrics } : {}) };
         latestStatusSource = 'task';
         if (nextPercent !== undefined && Number.isFinite(nextPercent)) percent = Math.max(0, Math.min(100, nextPercent));
         paintTaskPanel();

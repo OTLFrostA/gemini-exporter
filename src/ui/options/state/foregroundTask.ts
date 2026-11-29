@@ -18,7 +18,13 @@ export type ForegroundTask = { kind: 'idle' }
     | (Exclude<ForegroundTaskStatus, { kind: 'idle' }> & { controller: AbortController });
 
 export type UiMessage = string | (() => string);
+export interface ExportProgressMetrics {
+    readonly prepared: number;
+    readonly delivered: number;
+    readonly downloaded: number;
+    readonly backoffMessage?: string | null;
+}
 export type TaskFeedback =
     | { kind: 'empty' }
-    | { kind: 'progress'; message: UiMessage }
+    | { kind: 'progress'; message: UiMessage; metrics?: ExportProgressMetrics | (() => ExportProgressMetrics) }
     | { kind: 'status'; message: UiMessage; level: 'info' | 'warn' | 'error' };

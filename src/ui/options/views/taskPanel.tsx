@@ -60,7 +60,7 @@ function FailureCard({ groups, failedCount, dismissed, developerMode, task, read
                     style={{ padding: '2px 6px', fontSize: 11, color: 'var(--text-muted)' }} onClick={onDismiss}>✕</button>
             </div>
         </div>
-        <div id="exportFailureList" style={{ maxHeight: 160, overflowY: 'auto', color: 'var(--text-muted)', fontSize: 11, lineHeight: 1.4 }}>
+        <div id="exportFailureList" style={{ maxHeight: 'min(140px, 22vh)', overflowY: 'auto', overscrollBehavior: 'contain', color: 'var(--text-muted)', fontSize: 11, lineHeight: 1.4 }}>
             {visibleGroups.map(group => {
                 const tier = failureGroupTier(group);
                 return <details key={JSON.stringify([group.category, group.httpStatus, group.category === 'UNKNOWN_ERROR' ? group.diagnostic.stage : null])}
@@ -91,6 +91,9 @@ export function TaskPanel({ failureHost, ...props }: TaskPanelProps & { failureH
     const determinateTask = exporting || task.kind === 'takeout';
     const indeterminate = scanning && !determinateTask;
     const message = feedback.kind === 'empty' ? '' : typeof feedback.message === 'function' ? feedback.message() : feedback.message;
+    const metrics = feedback.kind === 'progress' && feedback.metrics
+        ? typeof feedback.metrics === 'function' ? feedback.metrics() : feedback.metrics
+        : undefined;
     return <>
         <p id="exportOptionsLock" role="status" hidden={!exporting} style={{ margin: 0, textAlign: 'center', fontSize: 12, lineHeight: 1.5 }}>
             {text('Exporting — options are locked', '导出中，选项已锁定')}
@@ -101,7 +104,25 @@ export function TaskPanel({ failureHost, ...props }: TaskPanelProps & { failureH
         </div>
         <div id="progText" className="stat" role="status" aria-live="polite"
             style={{ display: feedback.kind === 'progress' ? 'block' : 'none', textAlign: 'center', minHeight: 20, lineHeight: 1.5, wordBreak: 'break-word', padding: '2px 0' }}>
-            {feedback.kind === 'progress' ? message : ''}
+            {feedback.kind === 'progress' && metrics ? (
+                <>
+                    <div className="export-progress-grid">
+                        <div className="export-progress-cell">
+                            <span className="export-progress-label">{text('Prepared', '已准备')}</span>
+                            <span className="export-progress-value">{metrics.prepared}</span>
+                        </div>
+                        <div className="export-progress-cell">
+                            <span className="export-progress-label">{text('Delivered', '已交付正文')}</span>
+                            <span className="export-progress-value">{metrics.delivered}</span>
+                        </div>
+                        <div className="export-progress-cell">
+                            <span className="export-progress-label">{text('Attachments', '已下载附件')}</span>
+                            <span className="export-progress-value">{metrics.downloaded}</span>
+                        </div>
+                    </div>
+                    {metrics.backoffMessage && <div className="export-progress-backoff">{metrics.backoffMessage}</div>}
+                </>
+            ) : feedback.kind === 'progress' ? message : ''}
         </div>
         <div id="taskStopControls" style={{ display: 'flex', justifyContent: 'center', gap: 8 }}>
             <button id="btnCancel" className="ghost small" disabled={!exporting || task.phase !== 'running'}

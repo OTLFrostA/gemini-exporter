@@ -349,7 +349,7 @@ test('legacy 429 countdown survives attachment progress and overlapping waits, t
             details: { observation: { requestId: 'attachment', retryAt: Date.now() + 90000 } } });
         h.exportOptions.onResourceProgress({ key, downloaded: 3, completed: 3, total: 4 });
     });
-    assert.match(await page.locator('#progText').innerText(), /已下载 3 个附件.*429.*正在退避，90 秒后重试/);
+    assert.match(await page.locator('#progText').innerText(), /已下载附件\s+3[\s\S]*429.*正在退避，90 秒后重试/);
     await page.clock.runFor(2100);
     assert.match(await page.locator('#progText').innerText(), /89 秒后重试/);
     await page.evaluate(() => {
@@ -379,7 +379,7 @@ test('scan retains a 429 notice across page progress and removes it when the wai
         h.scanDiagnostic({ code: 'CHATGPT_BACKOFF_WAIT', details: { requestId: 'scan', retryAt: Date.now() + 60000 } });
         h.scanProgress({ pagesFetched: 3, conversationsFetched: 200 });
     });
-    assert.match(await page.locator('#scanStatus').innerText(), /Committed 3 pages.*429.*backing off/);
+    assert.match(await page.locator('#scanStatus').innerText(), /Committed 3 pages[\s\S]*429.*backing off/);
     await page.evaluate(() => Reflect.get(window, 'harness').scanDiagnostic({ code: 'CHATGPT_BACKOFF_END', details: { requestId: 'scan' } }));
     assert.equal(await page.locator('#scanStatus').innerText(), 'Committed 3 pages, 200 source entries');
     await page.evaluate(() => Reflect.get(window, 'harness').finishScan());

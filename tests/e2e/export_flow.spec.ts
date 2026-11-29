@@ -42,12 +42,12 @@ for (const language of ['en', 'zh'] as const) test(`single-conversation export p
     await page.locator('#btnExport').click();
     await download;
     try {
-        await expect(page.locator('#progText')).toContainText(language === 'en' ? 'delivered 1' : '已交付正文 1');
+        await expect(page.locator('#progText .export-progress-cell').nth(1)).toHaveText(language === 'en' ? 'Delivered1' : '已交付正文1');
         await page.waitForTimeout(250);
         await page.screenshot({path:testInfo.outputPath('progress.png'),fullPage:true});
-        await expect(page.locator('#progText')).toHaveText(language === 'en'
-            ? 'Prepared 1 conversation · delivered 1 document · downloaded 1 attachment'
-            : '已准备 1 条会话 · 已交付正文 1 条 · 已下载 1 个附件');
+        await expect(page.locator('#progText .export-progress-cell')).toHaveText(language === 'en'
+            ? ['Prepared1', 'Delivered1', 'Attachments1']
+            : ['已准备1', '已交付正文1', '已下载附件1']);
     } finally {
         await page.evaluate(() => Reflect.set(window, 'releaseExportRecord', true));
     }
@@ -148,12 +148,9 @@ test('export progress keeps one cumulative three-counter message through source 
     const messages: string[] = await page.evaluate(() => Reflect.get(window, 'exportProgressMessages'));
     expect(messages.length).toBeGreaterThan(2);
     const counts = messages.map(message => {
-        const match = /^Prepared (\d+) conversations? · delivered (\d+) documents? · downloaded (\d+) attachments?$/.exec(message);
+        const match = /^Prepared(\d+)Delivered(\d+)Attachments(\d+)$/.exec(message);
         if (!match) throw new Error(`Unexpected export progress: ${message}`);
-        const values = match.slice(1).map(Number);
-        const [prepared, delivered, downloaded] = values;
-        expect(message).toBe(`Prepared ${prepared} conversation${prepared === 1 ? '' : 's'} · delivered ${delivered} document${delivered === 1 ? '' : 's'} · downloaded ${downloaded} attachment${downloaded === 1 ? '' : 's'}`);
-        return values;
+        return match.slice(1).map(Number);
     });
     expect(counts).toContainEqual([0,0,0]);
     for (let i=1;i<counts.length;i++) for (let metric=0;metric<3;metric++)

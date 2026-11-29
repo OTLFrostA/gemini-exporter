@@ -4,7 +4,7 @@ import type { ExportDiagnostic, ExportItemUpdate, ExportResult } from '../../../
 import type { ConversationKey } from '../../../l2/conversationKey.js';
 import type { SourceResourceContext } from '../../../application/resources.js';
 import type { JsonValue } from '../../../shared/utils/jsonTypes.js';
-import type { UiMessage } from '../state/foregroundTask.js';
+import type { ExportProgressMetrics, UiMessage } from '../state/foregroundTask.js';
 import type { ExportIssueCollector } from '../state/exportIssues.js';
 import { createBackoffNotice } from '../../shared/backoffNotice.js';
 import { text } from '../../shared/settings.js';
@@ -29,7 +29,7 @@ interface ExportSessionOptions {
     saveToDrive?: ExportRunOptions['saveToDrive'];
     titleFor: (key: ConversationKey | undefined) => string | undefined;
     onStart: (message: UiMessage) => void;
-    onProgress: (message: UiMessage, percent: number) => void;
+    onProgress: (message: UiMessage, percent: number, metrics?: () => ExportProgressMetrics) => void;
     onItemUpdate: (update: ExportItemUpdate) => void;
     onBodyDelivered: (key: ConversationKey) => void;
     onIssuesChanged: () => void;
@@ -48,13 +48,19 @@ export async function runExportSession(run: ExportRunDiagnostic, options: Export
         `Prepared ${prepared.size} conversation${prepared.size === 1 ? '' : 's'} · delivered ${delivered.size} document${delivered.size === 1 ? '' : 's'} · downloaded ${downloaded} attachment${downloaded === 1 ? '' : 's'}`,
         `已准备 ${prepared.size} 条会话 · 已交付正文 ${delivered.size} 条 · 已下载 ${downloaded} 个附件`)
         + (backoff.message() ? ` · ${backoff.message()}` : '');
+    const metrics = (): ExportProgressMetrics => ({
+        prepared: prepared.size,
+        delivered: delivered.size,
+        downloaded,
+        backoffMessage: backoff.message(),
+    });
     const paintProgress = () => {
         if (!active) return;
         const total = request.keys.length;
         // Browser batches reserve their last 10% for the final ZIP handoff.
         const percent = total ? Math.round(processed.size / total *
             (request.delivery === 'browserDownload' ? 90 : 100)) : 100;
-        options.onProgress(message, percent);
+        options.onProgress(message, percent, metrics);
     };
     options.onStart(message);
     paintProgress();

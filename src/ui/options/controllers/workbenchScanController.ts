@@ -78,7 +78,7 @@ export function createWorkbenchScanController(deps: {
             const backoff = createBackoffNotice();
             const diagnostics: Diagnostic[] = [];
             let scanProgressMessage = () => text('Resolving conversation source…', '正在确认会话来源…');
-            const paintScanProgress = () => deps.reportScan(() => scanProgressMessage() + (backoff.message() ? ` · ${backoff.message()}` : ''));
+            const paintScanProgress = () => deps.reportScan(() => scanProgressMessage() + (backoff.message() ? `\n${backoff.message()}` : ''));
             const stopBackoffTicker = backoff.startTicker(paintScanProgress);
             let baselineIds = new Set<string>();
             const result = await startSync(deps.state.accountId ?? undefined, {

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Gemini Exporter</title>
 <style>
-#status { white-space: pre-line; }
+#status { white-space: pre-line; font-variant-numeric: tabular-nums; }
 :root{--bg:#090a10;--card:#12131d;--border:#222436;--text:#f1f3fc;--muted:#8a92b2;--accent:#4f46e5;--accent2:#06b6d4}
 *{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;line-height:1.4;}
 body{width:360px;margin:0;background:var(--bg);color:var(--text);padding:12px;position:relative;overflow-x:hidden;}
@@ -26,11 +26,11 @@ button.ghost:disabled{background:#11121c;color:#6b7280;border-color:#1e2030}
 select{width:100%;background:#0e0f17;border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 8px;margin-bottom:6px;font-size:11px}
 select:disabled{opacity:0.45;cursor:not-allowed;background:#10111a;color:#6b7280}
 .label.disabled{opacity:0.45}
-.log{font-size:11px;color:var(--muted);white-space:pre-wrap;max-height:80px;overflow:auto;font-family:ui-monospace,monospace;margin-top:6px}
+.log{font-size:11px;color:var(--muted);white-space:pre-wrap;max-height:80px;overflow:auto;overscroll-behavior:contain;font-family:ui-monospace,monospace;margin-top:6px}
 .log::-webkit-scrollbar{width:4px}
 .log::-webkit-scrollbar-track{background:transparent}
 .log::-webkit-scrollbar-thumb{background:#282c44;border-radius:99px}
-.badge{font-size:10px;background:#171929;border:1px solid var(--border);color:#a5b4fc;padding:2px 7px;border-radius:99px}
+.badge{font-size:10px;background:#171929;border:1px solid var(--border);color:#a5b4fc;padding:2px 7px;border-radius:99px;font-variant-numeric:tabular-nums}
 .badge.inactive{background:#141520;color:#6b7280;border-color:#202232}
 .badge.status-exported{color:#34d399;border-color:#165846;background:#11362f}
 .badge.status-updated{color:#fcd34d;border-color:#80672d;background:#362e19}
