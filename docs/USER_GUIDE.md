@@ -2,7 +2,7 @@
 
 [← Back to README](../README.md) · [简体中文](./USER_GUIDE_zh.md)
 
-Gemini Exporter saves supported Google Gemini conversations locally. The optional Encrypted Vault can also back up conversation records to a local encrypted folder or sync them to a compatible server you configure.
+Gemini Exporter renders supported Google Gemini conversations on your device. The optional Encrypted Vault can also back up conversation records to a local encrypted folder or sync them to a compatible server you configure.
 
 ## Connect a platform
 
@@ -22,7 +22,9 @@ Open **Site access** in the Workbench, select the platforms you need, and click 
 
 Images and other available attachments may be included alongside Markdown, HTML, or JSON in `assets/` and `files/`. PDF and Word embed applicable visual resources and may include original attachments as separate files.
 
-Choose either **Browser download** or **Save to local folder** in the Workbench. Browser downloads bundle multiple files into one ZIP; extract it as a whole to preserve links to attachments. Local-folder delivery writes files directly, with Markdown, HTML and JSON documents written before their attachments. Large batches generally work better with an authorized folder than in-memory browser ZIP packaging.
+The Workbench offers **Browser download**, **Save to local folder**, and **Google Drive**. Browser downloads bundle multiple files into one ZIP; extract it as a whole to preserve links to attachments. Local-folder delivery writes files directly, with Markdown, HTML and JSON documents written before their attachments. Large batches generally work better with an authorized folder than in-memory browser ZIP packaging.
+
+For **Google Drive**, connect the destination account and check its email before exporting. Keep the Workbench open while it writes each conversation and its included attachments to **My Drive / Gemini Exporter**. You can connect with no chats selected. With chats selected, the bottom **Connect Google Drive** button continues directly to export after authorization. Export history is shared across destinations. Turn off **Skip exported** to send a previously exported chat to another location.
 
 ## Export the current conversation
 
@@ -39,9 +41,11 @@ Choose either **Browser download** or **Save to local folder** in the Workbench.
 
 **Sync is not a file backup.** It discovers/updates accessible conversation records; **Export selected** creates files. Previously saved local conversations are not removed merely because a later scan cannot find them.
 
-**Skip exported** is designed to skip only a fully completed, matching-format export when the known source has not changed. Re-export a chat when its contents have changed or when you want a different format.
+**Skip exported** checks the format, attachment settings, source status and update time. An export whose only issues were expired attachments returning HTTP 404 can still qualify. An eligible export from a deleted chat’s local snapshot can be skipped without comparing update times. Turn the option off to force a new export.
 
 ![Workbench with synced Gemini conversations](../store_assets/screenshot_1_1280x800.png)
+
+If Gemini reports during export that a chat was deleted at the source, an available local message snapshot can still be exported. A successful local export is marked **Exported from local**. Without a local snapshot, the export fails for that chat.
 
 ## Live Save
 
@@ -51,7 +55,7 @@ Live Save writes Markdown updates to a user-authorized local folder when Gemini 
 2. Select **Markdown (.md)**.
 3. Enable **Live Save** inside the local-folder card.
 
-Switching to **Browser download** or a non-Markdown format **pauses** Live Save; your on/off preference remains saved. If browser permissions expire after a restart, reauthorize the folder when prompted.
+Switching away from the local folder or choosing a non-Markdown format **pauses** Live Save; your on/off preference remains saved. If browser permissions expire after a restart, reauthorize the folder when prompted.
 
 ## Encrypted Vault
 

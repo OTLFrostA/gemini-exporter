@@ -17,7 +17,7 @@ defines the module boundaries used by this directory tree:
 | `application` | [Application](https://app.notion.com/p/3fb5d4d759e181169ed3dfed880a093a): sync/export/import workflows, Settings defaults and record cleanup |
 | `application/vault` | Application: encrypted vault key setup, record codec, transport clients and sync orchestration |
 | `ui` | [UI](https://app.notion.com/p/3fb5d4d759e181cdad0fc2f778766999): Popup, Options, badge, guidance and presentation helpers |
-| `runtime` | [Runtime](https://app.notion.com/p/3fc5d4d759e181378680fb979175bc38): background/content entrypoints, IPC, account routing, readiness and browser capabilities |
+| `runtime` | [Runtime](https://app.notion.com/p/3fc5d4d759e181378680fb979175bc38): background/content entrypoints, IPC, account routing, readiness, browser capabilities and Google Drive authorization/upload |
 | `migration` | Independent one-time, nondestructive v1 metadata/preferences migration |
 | `shared` | Cross-module types, diagnostics and pure utilities |
 
@@ -98,9 +98,8 @@ alone cannot reconstruct an earlier run's source responses or failure causes.
 `dist/background` and `dist/ui` bundle names. Manifest paths and sandbox resource
 URLs point to their owning module's source directory.
 
-`npm test` runs zero-any, `scripts/check-architecture.cjs` (layer DAG and 0-cycle gate), whole-project TypeScript checking, all active Node and
-offline Python unit tests, production build, bundled font checks, and fixture-based Playwright tests.
-No command above uses a live Google account.
+`npm test` runs zero-any, `scripts/check-architecture.cjs` (layer DAG and 0-cycle gate), whole-project TypeScript checking, the product unit and integration suites, production build, bundled font checks, and fixture-based Playwright tests.
+Run `npm run test:harness` separately for the offline Python test-tooling suite.
 
 See [Architecture Specification](../docs/architecture/architecture.md) and
 [Storage](l3a/README.md) for the current contracts. Test ownership and execution rules are described in

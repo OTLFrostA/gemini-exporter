@@ -20,7 +20,7 @@
 
 - **Save one chat or many.** Export the current conversation in one click, or scan and select conversations for batch backup.
 - **Choose your format.** **Markdown, HTML, PDF, Word (DOCX), or JSON**, with available images and file attachments.
-- **Choose where files go.** Use browser downloads or write directly to a local folder. Browser downloads bundle multiple files into one ZIP.
+- **Choose where files go.** Download in the browser, write to a local folder, or send selected files to Google Drive. Browser downloads bundle multiple files into one ZIP.
 - **Keep up with new replies.** Incremental scans, skip-unchanged exports, and **Live Save** for Markdown in a chosen local folder.
 - **Bring older chats back.** Import Google Takeout ZIP archives to supplement Gemini history accessible online.
 - **Back up to an encrypted vault.** Keep a separate encrypted copy in a local folder or sync to a compatible server you configure. See the [vault setup guide](./docs/USER_GUIDE.md#encrypted-vault).
@@ -39,9 +39,9 @@ English/简体中文 interface · Dark/light theme · Export status and retry to
 
 1. **Install the extension** and open a conversation at [Google Gemini](https://gemini.google.com).
 2. **Choose what to save.** Use **Export Current Conversation** in the popup, or open the **Workbench**, click **Sync All**, and select chats.
-3. **Export your files.** In the Workbench, pick a format and either **Browser download** or **Save to local folder**, then click **Export selected**.
+3. **Export your files.** In the Workbench, pick a format and **Browser download**, **Save to local folder**, or **Google Drive**, then click **Export selected**.
 
-**Want automatic updates?** In the Workbench, choose **Save to local folder**, authorize a folder, select **Markdown**, and enable **Live Save**. It pauses if you switch to browser download or another format.
+**Want automatic updates?** In the Workbench, choose **Save to local folder**, authorize a folder, select **Markdown**, and enable **Live Save**. It pauses if you switch destinations or choose another format.
 
 **Have older conversations?** Import an original [Google Takeout](https://takeout.google.com/settings/takeout/custom/gemini) ZIP in the Workbench.
 
@@ -51,7 +51,7 @@ English/简体中文 interface · Dark/light theme · Export status and retry to
 
 ## 🔒 Privacy first
 
-Your exports are processed on your device. The extension uses your existing browser sessions to retrieve conversations and resources from authorized platforms. If you opt in to cloud vault sync, conversation records are encrypted on your device before they are sent to the server you configure.
+Your exports are processed on your device. The extension uses your existing browser sessions to retrieve conversations and resources from authorized platforms. If you choose Google Drive, exported files and included attachments go directly to **My Drive / Gemini Exporter** in the connected account. If you opt in to cloud vault sync, conversation records are encrypted on your device before they are sent to the server you configure.
 
 ## 🛠️ Build from source
 

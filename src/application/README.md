@@ -47,8 +47,7 @@ without resource download, file delivery or an ExportRecord write. Passive Detai
 events do not trigger active acquisition. An unavailable writable directory fails
 before the disk-export workflow starts. Same-Key
 saves are serialized with coalesced trailing events so later replies are retained.
-A transient refresh failure may export usable cached Detail as partial; confirmed
-remote deletion never falls back. Application owns workflow and record decisions.
+A transient refresh failure may export usable cached Detail as partial. If a Detail fetch confirms deletion, the export can use the stored snapshot and record `exportedFromLocal`. A missing snapshot fails that key. A confirmed delete action observed on the provider page still triggers same-key cleanup.
 
 `python3 tests/run_tests.py --filter application` runs workflow unit tests with
 external IO doubles. `npm test` also runs cross-module suites and production

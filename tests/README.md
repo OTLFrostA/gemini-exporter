@@ -81,6 +81,7 @@ npx playwright test          # 运行当前全量 Playwright 用例 (需先 node
 ### 3. 测试覆盖范围
 * **核心域与多平台解析**：`domain_admission_rules`、`domain_closure`、`domain_runtime_validation`、`gemini_parser`、`provider-gemini-takeout-domain`、`provider_multiturn_realistic_corpus`（Claude / ChatGPT / Gemini Takeout 多轮真实 wire 语料）；
 * **属性测试与 5 格式差分 Fuzzing (`fast-check`)**：`fuzz_markdown_html_delimiters`（对抗分隔符与 XSS 安全）、`fuzz_l2_admission_invariants`（L2 标题权威/质量单调性/删除重摄入）、`fuzz_l4_five_format_differential`（Markdown / HTML / JSON / Typst / DOCX 五格式差分不变量）；
+* **删除与导出**：`application_export.test.ts` 覆盖读取正文时来源已删除、有无本地快照两种结果。Tier 2 的网页删除用例另行验证主动删除后的同 Key 清理。
 * **网络、存储与恢复机制**：`gemini_client_retry`、`l3a_storage_v2`、`application_export`、`cloud_sync_engine`、`runtime_v2`、`ui_v2`；
 * **高保真端到端浏览器套件 (`tests/e2e/`)**：`export_flow.spec.ts`、`claude_scan.spec.ts` / `grok_scan.spec.ts`（真实路由标签页内执行 `request.func` 闭包）、`chatgpt_scan.spec.ts`（Chromium `page.route`）、`popup_ui.spec.ts`（真实 content-script IPC）、`resilience_v2.spec.ts`（`includeAssets` 无凭证 CORS 降级 + 404 附件报告、并发设置交错、MV3 Service Worker CDP 强杀冷重启）、`page_sync.spec.ts`、`workbench_ui.spec.ts` 等。
 
