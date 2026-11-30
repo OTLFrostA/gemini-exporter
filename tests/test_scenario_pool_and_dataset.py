@@ -197,6 +197,79 @@ class ScenarioPoolAndDatasetTests(unittest.TestCase):
             retained = tracker.teardown()
         self.assertEqual(retained, 1)
 
+    def test_gemini_context_trims_pool_scenarios_for_free_tier(self):
+        from scripts.framework.cases.base import TestContext, trim_pool_scenario
+        from scripts.framework.platforms.gemini import GeminiPlugin
+        from scripts.framework.scenario_provider import OnlineScenarioProvider
+
+        self.assertIn("max_turns", GeminiPlugin.accepted_options)
+
+        mock_pool = [
+            {
+                "id": "sc_img_5",
+                "title": "Imagen 5-turn",
+                "features": ["imagen", "math", "code"],
+                "turns": ["Create an illustration", "Derive formula", "Write Python", "Add table", "Summarize"],
+            },
+            {
+                "id": "sc_text_8",
+                "title": "Text 8-turn",
+                "features": ["math", "code", "tables"],
+                "turns": [f"Turn {i}" for i in range(1, 9)],
+            },
+        ]
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            p_path = os.path.join(tmp_dir, "pool.json")
+            a_path = os.path.join(tmp_dir, "archive.json")
+            out_dir = os.path.join(tmp_dir, "out")
+
+            # Default pool run: trims each scenario to 2 non-Imagen turns (5+8 -> 2+2)
+            with open(p_path, "w", encoding="utf-8") as f:
+                json.dump(mock_pool, f)
+            with open(a_path, "w", encoding="utf-8") as f:
+                json.dump([], f)
+            ctx = TestContext(output_dir=out_dir)
+            ctx.provider = OnlineScenarioProvider(pool_path=p_path, archive_path=a_path)
+            with contextlib.redirect_stdout(io.StringIO()):
+                scenarios = ctx.ensure_scenarios()
+            self.assertEqual(len(scenarios), 2)
+            self.assertEqual(scenarios[0]["turns"], ["Derive formula", "Write Python"])
+            self.assertEqual(scenarios[1]["turns"], ["Turn 1", "Turn 2"])
+
+            # max_turns=0 keeps full pool turns including turn 1
+            with open(p_path, "w", encoding="utf-8") as f:
+                json.dump(mock_pool, f)
+            with open(a_path, "w", encoding="utf-8") as f:
+                json.dump([], f)
+            full_ctx = TestContext(output_dir=out_dir, max_turns=0)
+            full_ctx.provider = OnlineScenarioProvider(pool_path=p_path, archive_path=a_path)
+            with contextlib.redirect_stdout(io.StringIO()):
+                full_scenarios = full_ctx.ensure_scenarios()
+            self.assertEqual(len(full_scenarios[0]["turns"]), 5)
+            self.assertEqual(full_scenarios[0]["turns"][0], "Create an illustration")
+            self.assertEqual(len(full_scenarios[1]["turns"]), 8)
+
+            # Explicit custom dataset preserves its turns unless max_turns is explicitly set
+            custom_ctx = TestContext(output_dir=out_dir, dataset=mock_pool)
+            self.assertEqual(len(custom_ctx.ensure_scenarios()[0]["turns"]), 5)
+            self.assertEqual(len(custom_ctx.ensure_scenarios()[1]["turns"]), 8)
+
+            capped_custom = TestContext(output_dir=out_dir, dataset=mock_pool, max_turns=3)
+            self.assertEqual(len(capped_custom.ensure_scenarios()[0]["turns"]), 3)
+            self.assertEqual(capped_custom.ensure_scenarios()[0]["turns"][0], "Create an illustration")
+
+            # Invalid max_turns values are rejected
+            for bad in (1, -1, True, "2"):
+                with self.assertRaises(ValueError):
+                    TestContext(output_dir=out_dir, max_turns=bad)
+
+            # Helper never mutates original scenario dict
+            original_turns = list(mock_pool[0]["turns"])
+            trimmed = trim_pool_scenario(mock_pool[0], max_turns=2)
+            self.assertEqual(mock_pool[0]["turns"], original_turns)
+            self.assertEqual(len(trimmed["turns"]), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

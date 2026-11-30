@@ -76,7 +76,8 @@ class GeminiRuntime:
         delay: int = 2,
         takeout_zip: Optional[str] = None,
         target_features: Optional[Any] = None,
-        domain: Optional[str] = None
+        domain: Optional[str] = None,
+        max_turns: Optional[int] = None,
     ):
         self.port = port
         self.environment_context = None
@@ -86,6 +87,7 @@ class GeminiRuntime:
         self.takeout_zip = takeout_zip or os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "tests", "fixtures", "gemini_takeout_clean.zip"))
         self.target_features = target_features
         self.domain = domain
+        self.max_turns = max_turns
 
         # 组装 DAG 调度器并解析目标子图与前置闭包
         self.dag = self._assemble_dag()
@@ -114,7 +116,8 @@ class GeminiRuntime:
             output_dir=self.output_dir,
             dataset=self.dataset,
             delay=self.delay,
-            takeout_zip=self.takeout_zip
+            takeout_zip=self.takeout_zip,
+            max_turns=self.max_turns,
         )
 
         # 向上兼容字段映射

@@ -6,7 +6,7 @@ class GeminiPlugin:
     id = 'gemini'
     capabilities = ('chat', 'scan', 'live_save', 'promotion', 'deletion', 'export',
                     'images', 'workbench', 'takeout', 'dual_parse', 'onboarding')
-    accepted_options = ('takeout_zip',)
+    accepted_options = ('takeout_zip', 'max_turns')
 
     def features(self):
         from .gemini_runtime import GeminiRuntime
@@ -16,7 +16,8 @@ class GeminiPlugin:
         from .gemini_runtime import GeminiRuntime
         runtime = GeminiRuntime(port=config.port, output_dir=config.output_dir,
             dataset=config.dataset, delay=config.delay, target_features=config.target_features,
-            domain=config.domain, takeout_zip=config.options.get('takeout_zip'))
+            domain=config.domain, takeout_zip=config.options.get('takeout_zip'),
+            max_turns=config.options.get('max_turns'))
         return self.session(runtime)
 
     @staticmethod
