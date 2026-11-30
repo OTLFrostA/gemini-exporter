@@ -22,6 +22,39 @@ except ImportError:
     from cdp_client import CDPConnection
 
 
+DEFAULT_MAX_POOL_TURNS = 2
+
+
+def _normalize_max_turns(max_turns: Optional[int]) -> Optional[int]:
+    if max_turns is None:
+        return None
+    if isinstance(max_turns, bool) or not isinstance(max_turns, int) or (max_turns != 0 and max_turns < 2):
+        raise ValueError("max_turns must be 0 (unlimited) or an integer >= 2")
+    return max_turns
+
+
+def trim_pool_scenario(
+    scenario: Dict[str, Any],
+    max_turns: int = DEFAULT_MAX_POOL_TURNS,
+    skip_imagen_turn: bool = True,
+) -> Dict[str, Any]:
+    """Return a shallow copy of a pool scenario trimmed for low-quota Gemini runs.
+
+    Fixed golden chats already verify image export, so pool runs default to
+    2 non-Imagen turns per scenario (7 live turns total instead of 16).
+    Pass max_turns=0 to keep all turns unmodified.
+    """
+    if max_turns == 0:
+        return dict(scenario)
+    turns = list(scenario.get("turns", []))
+    features = scenario.get("features", [])
+    if skip_imagen_turn and "imagen" in features and len(turns) > 2:
+        turns = turns[1:]
+    trimmed = dict(scenario)
+    trimmed["turns"] = turns[:max_turns]
+    return trimmed
+
+
 class TestContext:
     def __init__(
         self,
@@ -29,13 +62,15 @@ class TestContext:
         output_dir: Optional[str] = None,
         dataset: Optional[Any] = None,
         delay: int = 6,
-        takeout_zip: Optional[str] = None
+        takeout_zip: Optional[str] = None,
+        max_turns: Optional[int] = None,
     ):
         self.port = port
         self.worktree_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
         self.output_dir = os.path.abspath(output_dir or os.path.join(self.worktree_root, "tests", "output", "live_export"))
         self.delay = max(4, delay)
         self.takeout_zip = takeout_zip or os.path.abspath(os.path.join(self.worktree_root, "tests", "fixtures", "gemini_takeout_clean.zip"))
+        self.max_turns = _normalize_max_turns(max_turns)
         self.start_time = time.time()
 
         self.provider = OnlineScenarioProvider()
@@ -54,6 +89,11 @@ class TestContext:
             self.scenarios = dataset["scenarios"]
         elif isinstance(dataset, list) and dataset:
             self.scenarios = dataset
+        if self.scenarios and self.max_turns:
+            self.scenarios = [
+                trim_pool_scenario(sc, max_turns=self.max_turns, skip_imagen_turn=False)
+                for sc in self.scenarios
+            ]
         self._ext_id: Optional[str] = None
         self.chat_records: List[Dict[str, Any]] = []
         self.shared_data: Dict[str, Any] = {}
@@ -61,8 +101,16 @@ class TestContext:
 
     def ensure_scenarios(self) -> List[Dict[str, Any]]:
         if not self.scenarios:
-            print("🏊 [场景池调度] 提取 2 个实时对话场景；固定 golden 会话覆盖图片导出。")
-            self.scenarios = [self.provider.pop_scenario(min_turns=2) for _ in range(2)]
+            effective_max_turns = DEFAULT_MAX_POOL_TURNS if self.max_turns is None else self.max_turns
+            if effective_max_turns > 0:
+                print(f"🏊 [场景池调度] 提取 2 个实时对话场景（每场精简至 {effective_max_turns} 轮非生图对话以节省配额；固定 golden 会话覆盖图片导出）。")
+            else:
+                print("🏊 [场景池调度] 提取 2 个完整实时对话场景；固定 golden 会话覆盖图片导出。")
+            raw_scenarios = [self.provider.pop_scenario(min_turns=2) for _ in range(2)]
+            self.scenarios = [
+                trim_pool_scenario(sc, max_turns=effective_max_turns, skip_imagen_turn=effective_max_turns > 0)
+                for sc in raw_scenarios
+            ]
         if len(self.scenarios) < 2 or any(len(sc.get("turns", [])) < 2 for sc in self.scenarios[:2]):
             raise RuntimeError("完整回归需要两个至少两轮的真实场景")
         return self.scenarios
