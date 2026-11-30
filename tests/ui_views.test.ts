@@ -2,6 +2,8 @@ import test, { before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium, type Browser, type Page } from 'playwright';
 import { mount, read, A, B } from './helpers/uiPortHarness.js';
+import { conversationSourceSummary } from '../src/ui/shared/conversationSourceSummary.js';
+import { useSettings } from '../src/ui/shared/settings.js';
 let browser: Browser, page: Page;
 before(async () => { browser = await chromium.launch({ channel: 'chrome', chromiumSandbox: true, headless: true }); });
 afterEach(async () => { await page?.close(); });
@@ -438,4 +440,42 @@ test('React list gives same-id conversations in different accounts independent r
     assert.equal(await oldCheckbox.evaluate(input => input.isConnected), false);
     assert.equal(await page.locator('#list input').isChecked(), false);
     assert.equal(await page.locator('#list details').count(), 0);
+});
+
+test('conversationSourceSummary distinguishes aborted sync from completed sync', () => {
+    const baseSettings = {
+        defaultFormat: 'markdown' as const,
+        skipExported: true,
+        includeAssets: false,
+        enabledDisk: false,
+        developerMode: false,
+    };
+    useSettings({ ...baseSettings, language: 'en' });
+    assert.equal(
+        conversationSourceSummary({ method: 'sync', status: 'aborted', read: 50, added: 0 }, 566),
+        'Sync stopped · Read 50 conversation records, added 0, total 566',
+    );
+    assert.equal(
+        conversationSourceSummary({ method: 'sync', status: 'complete', read: 50, added: 0 }, 566),
+        'Read 50 conversation records, added 0, total 566',
+    );
+    useSettings({ ...baseSettings, language: 'zh' });
+    assert.equal(
+        conversationSourceSummary({ method: 'sync', status: 'aborted', read: 50, added: 0 }, 566),
+        '同步已停止 · 已读取到 50 条会话记录，新增 0 条，一共 566 条',
+    );
+});
+
+test('switching export delivery clears stale cancellation status from the previous target', async () => {
+    await open({ settings: { language: 'en', exportDelivery: 'folderWriter' }, indexes: rows });
+    await page.evaluate(() => {
+        Object.defineProperty(window, 'showDirectoryPicker', {
+            configurable: true,
+            value: () => Promise.reject(new DOMException('The user aborted a request.', 'AbortError')),
+        });
+    });
+    await page.locator('#btnSetDir').click();
+    await page.waitForFunction(() => (document.getElementById('status')?.textContent ?? '').includes('Operation cancelled'));
+    await page.locator('#driveDeliveryRadio').click();
+    await page.waitForFunction(() => (document.getElementById('status')?.textContent ?? '').trim() === '');
 });

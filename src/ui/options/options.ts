@@ -180,6 +180,11 @@ async function initWorkbench(): Promise<void> {
     };
     const statusError = (error: unknown, level: LogLevel = 'error') =>
         status(() => errorText(error), level, error instanceof Error ? error.message : String(error));
+    const clearStatus = () => {
+        if (foreground.kind !== 'idle' || latestStatusSource !== 'task' || feedback.kind !== 'status') return;
+        feedback = { kind: 'empty' };
+        paintTaskPanel();
+    };
     const reportScan = (message: UiMessage | ConversationSourceSummary, level: LogLevel = 'info', rawLogMessage?: string) => {
         if (level !== 'error') scanRunner.clearConnectionError();
         const scanState = scanRunner.getState();
@@ -559,6 +564,7 @@ async function initWorkbench(): Promise<void> {
         render,
         status,
         statusError,
+        clearStatus,
     });
     logController.bindControls();
 

@@ -848,6 +848,22 @@ class TestVisualCliArguments(unittest.TestCase):
         self.assertIn("Unknown wait condition", result["message"])
         self.assertIn(condition, result["message"])
 
+    def test_wait_on_download_complete_detects_valid_docx_and_ignores_corrupt_docx(self):
+        with tempfile.TemporaryDirectory() as output_dir:
+            sandbox = VisualSandbox(cdp=MockCDP(), output_dir=output_dir)
+            corrupt = os.path.join(output_dir, "broken.docx")
+            with open(corrupt, "wb") as handle:
+                handle.write(b"not a zip")
+            res_corrupt = sandbox.wait_on("download_complete", timeout=1.0)
+            self.assertFalse(res_corrupt.success)
+
+            valid = os.path.join(output_dir, "export.docx")
+            with zipfile.ZipFile(valid, "w") as archive:
+                archive.writestr("word/document.xml", "<w:document/>")
+            res_valid = sandbox.wait_on("download_complete", timeout=3.0)
+            self.assertTrue(res_valid.success)
+            self.assertEqual(res_valid.data.get("file_path"), valid)
+
 
 if __name__ == "__main__":
     unittest.main()
