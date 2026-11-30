@@ -562,7 +562,7 @@ class VisualPlayground:
                     matches = sorted(glob.glob(os.path.join(download_dir, expected_pattern)), key=os.path.getmtime, reverse=True)
                     for candidate in matches:
                         suffix = os.path.splitext(candidate)[1].lower()
-                        if suffix not in (".zip", ".md", ".json", ".html", ".pdf") or not os.path.isfile(candidate):
+                        if suffix not in (".zip", ".md", ".json", ".html", ".pdf", ".docx") or not os.path.isfile(candidate):
                             continue
                         stat = os.stat(candidate)
                         signature = (stat.st_size, stat.st_mtime_ns)
@@ -570,7 +570,7 @@ class VisualPlayground:
                         previous[candidate] = signature
                         if stat.st_mtime < min_mtime or stat.st_size == 0 or os.path.exists(candidate + ".crdownload"):
                             continue
-                        if suffix == ".zip" and not zipfile.is_zipfile(candidate):
+                        if suffix in (".zip", ".docx") and not zipfile.is_zipfile(candidate):
                             continue
                         if not stable:
                             continue
