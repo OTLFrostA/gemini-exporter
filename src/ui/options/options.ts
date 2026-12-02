@@ -424,7 +424,6 @@ async function initWorkbench(): Promise<void> {
             });
             return;
         }
-        if (!keys.length) return;
         if (delivery === 'browserDownload' && keys.length > DIRECT_WRITE_THRESHOLD
             && !settings.directWritePromptCompleted && !TourGuide.isActive()) {
             const shown = showDirectWritePrompt(keys.length, () => {
