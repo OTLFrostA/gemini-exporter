@@ -26,5 +26,5 @@ export interface ExportProgressMetrics {
 }
 export type TaskFeedback =
     | { kind: 'empty' }
-    | { kind: 'progress'; message: UiMessage; metrics?: ExportProgressMetrics | (() => ExportProgressMetrics) }
+    | { kind: 'progress'; message: UiMessage; metrics?: () => ExportProgressMetrics }
     | { kind: 'status'; message: UiMessage; level: 'info' | 'warn' | 'error' };
