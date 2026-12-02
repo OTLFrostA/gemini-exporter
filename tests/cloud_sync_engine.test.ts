@@ -135,6 +135,36 @@ test('CloudSyncEngine seals sessionToken and accessCode at rest with non-extract
     }
 });
 
+test('manual sync retries an oversized conversation when switching to an index-only payload', async () => {
+    const env = indexStorage();
+    try {
+        await env.ready;
+        const backend = createMockCloudVaultHttp();
+        const client = createCloudVaultClient((url, init) => backend.handler(new Request(url, init)));
+        let attempts = 0;
+        const engine = createCloudSyncEngine({ client: { ...client, async putEncryptedRecord(request) {
+            if (++attempts === 1) throw new OperationError('CLOUD_RECORD_TOO_LARGE', 'Record too large');
+            return client.putEncryptedRecord(request);
+        } } });
+        await createVaultKeySetup(engine.activateVaultKeyring)(await prepareOneTimeVaultKey(), 'generated', null);
+        await engine.connectCloudVault(SERVER_URL);
+        const account = await getOrCreateAccount('gemini', 'oversize');
+        await ingestDetail(account.id, 'large', {
+            savedAt: 100, quality: { status: 'complete' }, assets: [],
+            messages: [{ role: 'user', content: [{ type: 'paragraph', children: [{ type: 'text', text: 'body' }] }] }],
+        }, { title: 'Large conversation', titleSource: 'provider', updatedAt: 100 });
+        await engine.setIncludeDetail(true);
+        await engine.setAutoSyncEnabled(true);
+        await engine.waitForIdle();
+        assert.equal((await engine.getStatusSnapshot()).oversizedSkipped, 1);
+        await engine.syncNow();
+        assert.equal(attempts, 1);
+        await engine.setIncludeDetail(false);
+        assert.equal((await engine.syncNow()).push.uploaded, 1);
+        assert.equal((await engine.getStatusSnapshot()).oversizedSkipped, 0);
+    } finally { env.restore(); }
+});
+
 test('CloudSyncEngine: explicit creation and manual pairing retain auto-enqueue, offline retry and conflict healing', async () => {
     const backend = createMockCloudVaultHttp();
     const sharedChromeSync: Record<string, unknown> = {};
@@ -210,10 +240,15 @@ test('CloudSyncEngine: explicit creation and manual pairing retain auto-enqueue,
             assert.equal(backend.inspectRawBlobs().size, 1);
 
             // 3. Network recovers and time advances past retry backoff -> flushOutbox uploads automatically!
+            const alarmName = 'vault-outbox-retry';
+            const scheduled = await chrome.alarms.get(alarmName);
+            assert.ok(scheduled && scheduled.scheduledTime > clockMs);
+            await chrome.alarms.clear(alarmName);
+            await engineA.resumePendingOutbox();
+            assert.equal((await chrome.alarms.get(alarmName))?.scheduledTime, scheduled.scheduledTime);
             networkOffline = false;
             clockMs += 10_000;
-            const flush1 = await engineA.flushOutbox();
-            assert.equal(flush1.uploaded, 1);
+            await engineA.resumePendingOutbox();
             assert.equal((await engineA.getStatusSnapshot()).pendingOutbox, 0);
             assert.equal(backend.inspectRawBlobs().size, 2);
 

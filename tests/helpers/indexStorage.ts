@@ -71,7 +71,15 @@ export function indexStorage(seed: Record<string, unknown> = {}, options: { seed
         tx.onabort = () => { db.close(); reject(tx.error ?? new Error('Account fixture seed failed')); };
         for (const account of accounts.values()) tx.objectStore('accounts').add(account);
     }));
-    globalThis.chrome = { permissions: { contains: async () => true }, runtime: { async sendMessage(message: Record<string, unknown>) {
+    const scheduledAlarms = new Map<string, number>();
+    globalThis.chrome = { alarms: {
+        async clear(name: string) { return scheduledAlarms.delete(name); },
+        async create(name: string, info: { when: number }) { scheduledAlarms.set(name, info.when); },
+        async get(name: string) {
+            const scheduledTime = scheduledAlarms.get(name);
+            return scheduledTime === undefined ? undefined : { name, scheduledTime };
+        },
+    }, permissions: { contains: async () => true }, runtime: { async sendMessage(message: Record<string, unknown>) {
         if (message.action === 'ensureV2Ready') return { ok: true };
         if (message.action === 'domainIngest') {
             const domain: typeof import('../../src/l2/ingestion.js') = require('../../src/l2/ingestion.js');

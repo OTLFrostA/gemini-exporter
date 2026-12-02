@@ -352,21 +352,23 @@ export function listDueCloudOutbox(nowMs = Date.now(), limit = 50): Promise<Clou
     });
 }
 
-export function countCloudOutbox(): Promise<{ total: number; failed: number }> {
+export function countCloudOutbox(): Promise<{ total: number; failed: number; earliestRetryAt?: number }> {
     return inCloudStores(['outbox'], 'readonly', (tx, done) => {
         const req = tx.objectStore('outbox').getAll();
         req.onsuccess = () => {
             const rawList: readonly unknown[] = Array.isArray(req.result) ? req.result : [];
             let total = 0;
             let failed = 0;
+            let earliestRetryAt: number | undefined;
             for (const item of rawList) {
                 const entry = parseOutboxEntry(item);
                 if (entry) {
                     total++;
+                    earliestRetryAt = Math.min(earliestRetryAt ?? entry.nextRetryAt, entry.nextRetryAt);
                     if (entry.attempts > 0) failed++;
                 }
             }
-            done({ total, failed });
+            done({ total, failed, earliestRetryAt });
         };
     });
 }

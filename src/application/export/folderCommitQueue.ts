@@ -1,5 +1,4 @@
 import type { ConversationKey } from '../../l2/conversationKey.js';
-import { putExportRecord } from '../../l3a/storageService.js';
 import { putExportRecords } from '../../l3a/batchStorageService.js';
 import type { ExportArtifact } from '../../l4/artifacts.js';
 import { packageExportFiles } from '../../l4/packaging/index.js';
@@ -97,7 +96,7 @@ export function createDeliveryCoordinator(hooks: DeliveryCoordinatorHooks) {
             bodyDelivered(group.key);
             try {
                 const record: ExportRecord = { ...group.record, exportedAt };
-                await putExportRecord(group.key, record);
+                await putExportRecords([{ key: group.key, record }]);
                 applyCommittedGroupStats(group, record);
             } catch (error) {
                 console.warn('[Gemini Exporter] ExportRecord write failed', group.key, error);

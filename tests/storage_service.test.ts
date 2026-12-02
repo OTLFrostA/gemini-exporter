@@ -24,6 +24,17 @@ test('compound storage keys partition identical provider IDs by Account UUID', a
     assert.equal((await storage.getIndex(key))?.title, 'First');
     assert.equal((await storage.listIndexes(other.accountId))[0].title, 'Second');
 });
+test('export finalization after deletion skips late receipts and keeps delivered siblings', async () => {
+    const deleted = fixtureKey('deleted'), kept = fixtureKey('kept');
+    const record = { exportedAt: 20, format: 'markdown', status: 'ok' } as const;
+    await storage.putIndexes([{ key: deleted }, { key: kept }]);
+    await storage.deleteStoredConversation(deleted);
+    await putExportRecords([{ key: deleted, record }]);
+    assert.equal(await storage.getExportRecord(deleted), null);
+    await putExportRecords([{ key: deleted, record }, { key: kept, record }]);
+    assert.equal(await storage.getExportRecord(deleted), null);
+    assert.deepEqual(await storage.getExportRecord(kept), record);
+});
 test('storage never infers deletions from an incoming page or migration batch', async () => {
     const key = fixtureKey('older'), next = fixtureKey('newer');
     await storage.putIndexes([{ key }]);

@@ -77,6 +77,30 @@ async function invoke(handler: Function, message: unknown, origin: unknown = sen
     return result;
 }
 
+test('a fresh worker restores the vault alarm and drains the outbox on its wake-up', async t => {
+    const previous = global.chrome;
+    t.after(() => { global.chrome = previous; });
+    let fire: ((alarm: { name: string }) => void) | undefined;
+    global.chrome = { alarms: { onAlarm: { addListener(listener: typeof fire) { fire = listener; } } } } as typeof chrome;
+    const events: string[] = [];
+    const { initCloudSyncBackground } = load('src/runtime/background/cloudSyncHandler.ts', {
+        'src/runtime/api/applicationHost.js': { VAULT_RETRY_ALARM: 'vault-outbox-retry' },
+        'src/application/vault/cloudSyncEngine.js': {
+            defaultCloudSyncEngine: {
+                installAutoEnqueueListener() {},
+                async resumePendingOutbox() { events.push('resume'); },
+            },
+        },
+    });
+    initCloudSyncBackground();
+    assert.ok(fire);
+    fire({ name: 'unrelated' });
+    assert.deepEqual(events, ['resume']);
+    fire({ name: 'vault-outbox-retry' });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(events, ['resume', 'resume']);
+});
+
 test('ingestion awaits L2 commit, forwards empty terminal page and never writes Storage directly', async () => {
     global.chrome = chromeBase() as any;
     const notifications: unknown[] = [];
