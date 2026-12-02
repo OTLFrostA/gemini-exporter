@@ -188,7 +188,10 @@ provideApplicationHost({ ...domainChangePort, async getOrCreateAccount() {
 stubModule('../../src/l3a/batchStorageService.js', {
     async putExportRecords(entries: ReadonlyArray<{ key: ConversationKey; record: ExportRecord }>) {
         for (const entry of entries) {
-            if (state.failRecord === entry.key.conversationId) throw new Error('record failed');
+            if (state.failRecord === entry.key.conversationId) {
+                events.push('record:' + entry.key.conversationId);
+                throw new Error('record failed');
+            }
         }
         for (const entry of entries) {
             events.push('record:' + entry.key.conversationId);

@@ -54,7 +54,9 @@ export function createVaultPushSync(ctx: {
             jitterMs: 500,
             retryAfterMs: issue.retryAt ? Math.max(0, issue.retryAt - nowMs) : undefined,
         });
-        await recordCloudOutboxFailure(entry, nowMs + delayMs, issue.code, issue.message);
+        const when = nowMs + delayMs;
+        await recordCloudOutboxFailure(entry, when, issue.code, issue.message);
+        await applicationHost().scheduleVaultRetry?.(when);
     };
 
     const pushSingleConversation = async (
@@ -226,7 +228,9 @@ export function createVaultPushSync(ctx: {
             }
         }
 
-        await recordCloudOutboxFailure(entry, now() + 10_000, 'REVISION_CONFLICT', 'Repeated concurrent revision conflict');
+        const when = now() + 10_000;
+        await recordCloudOutboxFailure(entry, when, 'REVISION_CONFLICT', 'Repeated concurrent revision conflict');
+        await applicationHost().scheduleVaultRetry?.(when);
         return 'retry';
     };
 
@@ -299,7 +303,6 @@ export function createVaultPushSync(ctx: {
             const indexes = await listIndexes(acc.id);
             for (const idx of indexes) {
                 const synced = await getSyncedCloudRecord(session.ownerSubject, idx.key);
-                if (synced?.oversizedBytes !== undefined) continue;
                 const detail = includeDetail ? await getDetail(idx.key) : null;
                 const source: PortableConversationSource = detail ? { index: idx, detail } : { index: idx };
                 const sha = await sha256Utf8Hex(encodePortableCloudConversation(acc, source));

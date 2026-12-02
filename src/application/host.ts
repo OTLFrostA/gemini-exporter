@@ -5,6 +5,7 @@ export interface ApplicationHost {
     getAccount(accountId: string): Promise<Account | null>;
     getOrCreateAccount(providerId: string, providerAccountId: string, email?: string, displayName?: string): Promise<Account>;
     notifyDomainChanged(accountId: string): void;
+    scheduleVaultRetry?: (when: number) => Promise<void>;
     subscribeCommittedKeys?: (listener: (keys: readonly ConversationKey[]) => void) => () => void;
 }
 

@@ -1,5 +1,7 @@
+import { OperationError } from '../../shared/errors/operationError.js';
+import { applicationHost } from '../host.js';
 import type { CloudVaultClient, VaultRecordClient } from './transport/vaultClient.js';
-import { getInitializedVaultKeyMetadata, putCloudSyncSession } from '../../l3a/vaultStorageService.js';
+import { getInitializedVaultKeyMetadata, countCloudOutbox, putCloudSyncSession } from '../../l3a/vaultStorageService.js';
 import { getSettings, updateSettings } from '../settings/index.js';
 import { createVaultConnection } from './vaultConnection.js';
 import { createVaultKeyRotation } from './vaultKeyRotation.js';
@@ -21,7 +23,7 @@ export function createCloudSyncEngine(deps: {
     readonly client?: CloudVaultClient;
     readonly localFolderClient?: VaultRecordClient;
     readonly now?: () => number;
-} = {}): CloudSyncEngine & { activateVaultKeyring: ActivateKeyring } {
+} = {}): CloudSyncEngine & { activateVaultKeyring: ActivateKeyring; resumePendingOutbox(): Promise<void> } {
     const now = deps.now ?? Date.now;
     const backgroundTasks = new Set<Promise<void>>();
     let suppressAutoEnqueueDepth = 0;
@@ -129,6 +131,25 @@ export function createCloudSyncEngine(deps: {
             }
         },
 
+        resumePendingOutbox: () => withVaultOperation(async () => {
+            if (!(await getSettings()).cloudSyncEnabled) return;
+            let { earliestRetryAt } = await countCloudOutbox();
+            if (earliestRetryAt === undefined) return;
+            if (earliestRetryAt <= now()) {
+                try {
+                    await pushSync.flushOutbox();
+                } catch (error) {
+                    // Session renewal and generation checks can fail before any entry gets a retry date.
+                    if (!(error instanceof TypeError || (error instanceof OperationError
+                        && (error.code === 'CLOUD_SERVER_ERROR' || error.code === 'CLOUD_RATE_LIMITED')))) throw error;
+                    const retryAt = error instanceof OperationError ? error.retryAt : undefined;
+                    await applicationHost().scheduleVaultRetry?.(Math.max(now() + 60_000, retryAt ?? 0));
+                    return;
+                }
+                ({ earliestRetryAt } = await countCloudOutbox());
+            }
+            if (earliestRetryAt !== undefined) await applicationHost().scheduleVaultRetry?.(earliestRetryAt);
+        }),
         enqueueAllExistingHistory: pushSync.enqueueUnsyncedLocalConversations,
         flushOutbox: signal => withVaultOperation(() => pushSync.flushOutbox(signal)),
         pullChanges: signal => withVaultOperation(() => pullSync.pullChanges(signal)),

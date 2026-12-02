@@ -45,43 +45,37 @@ export function putExportRecord(key: ConversationKey, record: ExportRecord): Pro
     });
 }
 
-/** Atomically write multiple ExportRecords in a single IDB transaction while preserving existing folderBaseNames. */
+/** Finalize delivered exports only for indexes still present in the same transaction. */
 export function putExportRecords(entries: readonly ExportRecordBatchEntry[]): Promise<void> {
     if (entries.length === 0) return Promise.resolve();
-    if (entries.length === 1) return putExportRecord(entries[0].key, entries[0].record);
-    return inStores<void>(['exportRecords'], 'readwrite', (tx, done, fail) => {
-        const store = tx.objectStore('exportRecords');
-        const uniqueKeys = new Map<string, ConversationKey>();
+    return inStores<void>(['indexes', 'exportRecords'], 'readwrite', (tx, done, fail) => {
+        const indexes = tx.objectStore('indexes');
+        const records = tx.objectStore('exportRecords');
+        const groups = new Map<string, ExportRecordBatchEntry[]>();
         for (const entry of entries) {
             const id = JSON.stringify(conversationAddress(entry.key));
-            if (!uniqueKeys.has(id)) uniqueKeys.set(id, entry.key);
+            const group = groups.get(id);
+            if (group) group.push(entry);
+            else groups.set(id, [entry]);
         }
-        const currentByKey = new Map<string, unknown>();
-        let remaining = uniqueKeys.size;
-        const settle = () => {
-            if (--remaining !== 0) return;
-            try {
-                const staged = new Map<string, { key: ConversationKey; value: ExportRecord }>();
-                for (const entry of entries) {
-                    const id = JSON.stringify(conversationAddress(entry.key));
-                    const previous = staged.get(id)?.value ?? currentByKey.get(id);
-                    const merged = mergeRecordFolderBaseName(entry.record, previous);
-                    staged.set(id, { key: entry.key, value: merged });
-                }
-                for (const { key, value } of staged.values()) {
-                    store.put({ ...key, value });
-                }
-                done(undefined);
-            } catch (error) { fail(error); }
-        };
-        for (const [id, key] of uniqueKeys) {
-            const request = store.get(conversationAddress(key));
-            request.onsuccess = () => {
-                const rawRow: unknown = request.result;
-                currentByKey.set(id, isRecord(rawRow) ? rawRow.value : undefined);
-                settle();
+        for (const group of groups.values()) {
+            const key = group[0].key;
+            const address = conversationAddress(key);
+            const exists = indexes.getKey(address);
+            exists.onsuccess = () => {
+                if (exists.result === undefined) return;
+                const read = records.get(address);
+                read.onsuccess = () => {
+                    try {
+                        const row: unknown = read.result;
+                        let current = mergeRecordFolderBaseName(group[0].record, isRecord(row) ? row.value : undefined);
+                        for (const entry of group.slice(1)) current = mergeRecordFolderBaseName(entry.record, current);
+                        records.put({ ...key, value: current });
+                    } catch (error) { fail(error); }
+                };
             };
         }
+        done(undefined);
     });
 }
 /** Remove only this account's export history in one transaction. */
