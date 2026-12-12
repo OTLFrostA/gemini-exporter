@@ -255,10 +255,6 @@ stubModule('../../src/l1/imports/openai/parseArchive.js', {
         return state.openaiParsed;
     },
 });
-stubModule('../../src/l1/client/providerRegistry.js', {
-    ProviderRegistry: { get() { return provider; }, register() {} },
-});
-stubModule('../../src/l1/client/gemini/geminiProvider.js', { defaultGeminiProvider: provider });
 stubModule('../../src/l1/resources/sourceResources.js', {
     createSourceResourceContext(): SourceResourceContext {
         const readers = new Map<string, Map<string, () => Promise<{ bytes: Uint8Array }>>>();
@@ -294,7 +290,8 @@ stubModule('../../src/l1/resources/sourceResources.js', {
         return context;
     },
 });
-stubModule('../../src/l1/client/taskProvider.js', {
+stubModule('../../src/l1/factory/taskProvider.js', {
+    providerForScan: () => provider,
     createTaskProvider(_providerId: string, resources: SourceResourceContext): AIProvider {
         contexts.push(resources);
         state.sourceContext = resources;

@@ -12,6 +12,7 @@ const { analyzeArchitecture } = require('../../scripts/check-architecture.cjs') 
         fileCycles: string[][];
         layerCycles: string[][];
         subModuleCycles: string[][];
+        directoryCycles: string[][];
     };
 };
 
@@ -86,5 +87,20 @@ test('arch-gate: distinguishes real imports from comments and string contents', 
             'l2/bad.ts -> l3a/store.ts (forbidden l2 -> l3a)',
             'l2/load.cjs -> l3a/store.ts (forbidden l2 -> l3a)',
         ]);
+    });
+});
+
+test('arch-gate: catches client assembly cycles below depth two and direct registry access', () => {
+    withTempSrc({
+        'l1/client/providerRegistry.ts': 'export const registry = 1;',
+        'l1/client/gemini/provider.ts': "import '../providerRegistry.js';",
+        'l1/client/assembly.ts': "import './gemini/provider.js';",
+        'application/sync/scan.ts': "import '../../l1/client/providerRegistry.js';",
+    }, dir => {
+        const report = analyzeArchitecture(dir);
+        assert.deepEqual(report.fileCycles, []);
+        assert.deepEqual(report.subModuleCycles, []);
+        assert.deepEqual(report.directoryCycles, [['l1/client', 'l1/client/gemini']]);
+        assert.equal(report.platformViolations.length, 1);
     });
 });

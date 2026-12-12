@@ -19,7 +19,7 @@ import {
 import { getSettings } from '../settings/index.js';
 import {
     openCloudConversation,
-    restoreCloudConversationsToLocal,
+    type createVaultRestore,
     sealCloudConversation,
 } from './cloudArchiveCodec.js';
 import type { VaultConnection } from './vaultConnection.js';
@@ -31,18 +31,17 @@ import {
     sha256Utf8Hex,
     withVaultOperation,
     type ActiveCloudSession,
-    type AutoEnqueueSuppression,
     type CloudFlushResult,
 } from './vaultShared.js';
 
 export function createVaultPushSync(ctx: {
     readonly connection: VaultConnection;
-    readonly suppression: AutoEnqueueSuppression;
+    readonly restore: ReturnType<typeof createVaultRestore>;
     readonly now: () => number;
     readonly trackBackground: (task: Promise<void>) => void;
     readonly isSyncNowActive: () => boolean;
 }) {
-    const { connection, suppression, now, trackBackground, isSyncNowActive } = ctx;
+    const { connection, restore, now, trackBackground, isSyncNowActive } = ctx;
     let activeFlush: Promise<CloudFlushResult> | null = null;
 
     const retryEntry = async (entry: CloudOutboxEntry, error: unknown): Promise<void> => {
@@ -182,7 +181,7 @@ export function createVaultPushSync(ctx: {
                 const remotePortable = await openCloudConversation({
                     keyring, blindRecordId: sealed.blindRecordId, revision: remote.revision, envelope: remote.envelope,
                 });
-                await suppression.withSuppressed(() => restoreCloudConversationsToLocal([remotePortable]));
+                await restore.apply([remotePortable]);
                 const remoteJson = encodePortableCloudConversation(account, {
                     index: { ...remotePortable.index, key },
                     ...(remotePortable.detail !== undefined ? { detail: { ...remotePortable.detail, key } } : {}),
@@ -315,7 +314,7 @@ export function createVaultPushSync(ctx: {
     };
 
     const reconcilePostToggleAccount = async (accountId: string): Promise<void> => {
-        if (suppression.isSuppressed() || isSyncNowActive() || !accountId) return;
+        if (restore.isRestoring() || isSyncNowActive() || !accountId) return;
         const runReconcile = async () => {
             const [settings, session, acc] = await Promise.all([
                 getSettings(),
@@ -355,7 +354,7 @@ export function createVaultPushSync(ctx: {
         const subscribe = applicationHost().subscribeCommittedKeys;
         if (!subscribe) return () => {};
         return subscribe(keys => {
-            if (suppression.isSuppressed() || keys.length === 0) return;
+            if (restore.isRestoring() || keys.length === 0) return;
             const task = (async () => {
                 const session = await getCloudSyncSession();
                 const settings = await getSettings();

@@ -1,5 +1,5 @@
-import { hasPlatformAccess, requestPlatformsAccess } from '../../l1/client/platformAccess.js';
-import { PLATFORM_HOSTS, platformSignInUrl, type SourcePlatform } from '../../shared/platformHosts.js';
+import { hasPlatformAccess } from '../../l1/client/platformAccess.js';
+import { platformOrigins, PLATFORM_HOSTS, platformSignInUrl, type SourcePlatform } from '../../shared/platformHosts.js';
 import { readBoundAccountContext } from '../../shared/types/accountContextReply.js';
 import { preparePlatformTab, syncPlatformContentScripts } from './platformInjection.js';
 import { discoverChatGPTAccounts } from './chatgptDiscovery.js';
@@ -8,7 +8,16 @@ import { discoverClaudeAccounts } from './claudeDiscovery.js';
 import { getAccount } from '../api/accountRegistry.js';
 import { sendTabMessage } from './tabService.js';
 
-export { hasPlatformAccess, requestPlatformsAccess as requestPlatformAuthorization };
+export { hasPlatformAccess };
+
+/** Request the union once, before any await can consume the click gesture. */
+export async function requestPlatformAuthorization(platforms: readonly SourcePlatform[]): Promise<boolean> {
+    const origins = [...new Set(platforms.flatMap(platformOrigins))];
+    if (!origins.length) return false;
+    if (typeof chrome === 'undefined' || !chrome.permissions?.request) return false;
+    try { return await chrome.permissions.request({ origins }); }
+    catch { return false; }
+}
 
 /** Authorization works without a signed-in tab. Existing documents activate in place. */
 export async function activatePlatformAccess(platforms: readonly SourcePlatform[]): Promise<boolean> {

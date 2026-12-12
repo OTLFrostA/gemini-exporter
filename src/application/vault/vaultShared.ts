@@ -115,11 +115,6 @@ export type ActivateKeyring = (
     readonly cloudBackup?: { readonly saved: number; readonly restoredChanges: boolean };
 }>;
 
-export interface AutoEnqueueSuppression {
-    isSuppressed(): boolean;
-    withSuppressed<T>(work: () => Promise<T>): Promise<T>;
-}
-
 let localVaultOperations: Promise<unknown> = Promise.resolve();
 
 export function withVaultOperation<T>(work: () => Promise<T>): Promise<T> {

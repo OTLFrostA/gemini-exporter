@@ -103,7 +103,6 @@ export function mountCloudVaultPanel(callbacks: {
         oneTimeDraftPanel.hidden = true;
     };
 
-    const unsubscribeAutoEnqueue = defaultCloudSyncEngine.installAutoEnqueueListener();
 
     let silentSyncInFlight = false;
     const silentAutoSync = async (): Promise<void> => {
@@ -610,7 +609,6 @@ export function mountCloudVaultPanel(callbacks: {
         unmount() {
             mounted = false;
             clearModalState();
-            unsubscribeAutoEnqueue();
             window.removeEventListener('online', onOnline);
             window.removeEventListener('focus', onWindowFocus);
             btnToggleRekey.removeEventListener('click', onToggleRekey);

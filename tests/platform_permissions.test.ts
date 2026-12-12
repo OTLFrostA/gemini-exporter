@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PLATFORM_HOSTS, platformOrigins, SOURCE_PLATFORMS } from '../src/shared/platformHosts.js';
-import { hasPlatformAccess, requestPlatformsAccess } from '../src/l1/client/platformAccess.js';
+import { hasPlatformAccess, requestPlatformAuthorization } from '../src/runtime/capabilities/platformAuthorization.js';
 import { syncPlatformContentScripts, syncAllPlatformContentScripts } from '../src/runtime/capabilities/platformInjection.js';
 
 const platforms = SOURCE_PLATFORMS;
@@ -49,7 +49,7 @@ test('only an explicit platform grant registers its scripts; revocation preserve
         assert.deepEqual(requests, []);
         for (const platform of platforms) {
             pendingGesture = true;
-            const request = requestPlatformsAccess([platform]);
+            const request = requestPlatformAuthorization([platform]);
             pendingGesture = false;
             assert.equal(await request, true);
             assert.equal(await hasPlatformAccess(platform), true);
@@ -106,14 +106,14 @@ test('bulk authorization requests the selected origin union exactly once in the 
         return Promise.resolve(allow);
     } } };
     try {
-        const result = requestPlatformsAccess(['gemini', 'claude', 'gemini']);
+        const result = requestPlatformAuthorization(['gemini', 'claude', 'gemini']);
         inGesture = false;
         assert.equal(await result, true);
         assert.deepEqual(requests, [[...platformOrigins('gemini'), ...platformOrigins('claude')]]);
-        assert.equal(await requestPlatformsAccess([]), false);
+        assert.equal(await requestPlatformAuthorization([]), false);
         assert.equal(requests.length, 1);
         inGesture = true; allow = false;
-        assert.equal(await requestPlatformsAccess(['chatgpt']), false);
+        assert.equal(await requestPlatformAuthorization(['chatgpt']), false);
         assert.deepEqual(requests[1], platformOrigins('chatgpt'));
     } finally { holder.chrome = original; }
 });

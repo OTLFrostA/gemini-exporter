@@ -199,3 +199,16 @@ export async function restoreCloudConversationsToLocal(
 
     return { accepted, changed, rejected, touchedAccountIds };
 }
+
+/** One per engine. Overlapping restores suppress feedback until the last restore settles. */
+export function createVaultRestore() {
+    let depth = 0;
+    return {
+        isRestoring: () => depth > 0,
+        async apply(items: readonly PortableCloudConversation[]): Promise<CloudRestoreSummary> {
+            depth++;
+            try { return await restoreCloudConversationsToLocal(items); }
+            finally { depth--; }
+        },
+    };
+}

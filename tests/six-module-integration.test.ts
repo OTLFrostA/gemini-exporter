@@ -25,8 +25,9 @@ const key = { accountId: account.id, conversationId: 'source_chat_123' };
 let client: GeminiProviderClient;
 const contexts: SourceResourceContext[] = [];
 // Inject only the network/route construction, retaining the real L1 provider and all downstream modules.
-const filename = require.resolve('../src/l1/client/taskProvider.js');
+const filename = require.resolve('../src/l1/factory/taskProvider.js');
 require.cache[filename] = { id: filename, filename, loaded: true, exports: {
+    providerForScan(id: string) { return ProviderRegistry.get(id); },
     createTaskProvider(_id: string, resources: SourceResourceContext) {
         contexts.push(resources);
         return new GeminiProvider(client, async () => 'u0', resources);

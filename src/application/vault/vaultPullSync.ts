@@ -10,7 +10,7 @@ import {
     putCloudSyncSession,
     putSyncedCloudRecord,
 } from '../../l3a/vaultStorageService.js';
-import { openCloudConversation, restoreCloudConversationsToLocal } from './cloudArchiveCodec.js';
+import { openCloudConversation, type createVaultRestore } from './cloudArchiveCodec.js';
 import type { VaultConnection } from './vaultConnection.js';
 import {
     CLOUD_CHANGE_PAGE_SIZE,
@@ -20,16 +20,15 @@ import {
     toStoredCloudSession,
     unverifiedBackup,
     type ActiveCloudSession,
-    type AutoEnqueueSuppression,
     type CloudPullResult,
 } from './vaultShared.js';
 
 export function createVaultPullSync(ctx: {
     readonly connection: VaultConnection;
-    readonly suppression: AutoEnqueueSuppression;
+    readonly restore: ReturnType<typeof createVaultRestore>;
     readonly now: () => number;
 }) {
-    const { connection, suppression, now } = ctx;
+    const { connection, restore, now } = ctx;
     let activePull: Promise<CloudPullResult> | null = null;
 
     const pullChanges = (
@@ -137,8 +136,7 @@ export function createVaultPullSync(ctx: {
                             };
                         }, signal);
 
-                        const summary = await suppression.withSuppressed(() =>
-                            restoreCloudConversationsToLocal(openedBatch.map(x => x.portable)));
+                        const summary = await restore.apply(openedBatch.map(x => x.portable));
                         accepted += summary.accepted;
                         changed += summary.changed;
 

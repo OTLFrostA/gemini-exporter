@@ -387,3 +387,30 @@ test('Popup and Options UI bundles never include v1 Migration, Background Worker
     }
 });
 
+
+test('Runtime discovery consumes L1 candidates and leaves source protocols in L1', () => {
+    for (const [owner, edges] of graph) {
+        if (!/^runtime\/capabilities\/\w+Discovery\.ts$/.test(owner)) continue;
+        for (const { target } of edges) {
+            if (target.startsWith('l1/')) {
+                assert.match(target, /^l1\/client\/(?:accountCandidate|\w+\/\w+Access)\.ts$/, owner);
+            }
+        }
+        const source = readFileSync(sources.get(owner)!, 'utf8');
+        assert.ok(!tokens(source).some(token => !token.literal && token.value === 'fetch'), owner);
+    }
+});
+
+test('only the intended execution contexts install Vault listeners and request platform access', () => {
+    const listeners: string[] = [];
+    const requests: string[] = [];
+    for (const [owner, file] of sources) {
+        const source = readFileSync(file, 'utf8');
+        if (!source.includes('installAutoEnqueueListener') && !source.includes('permissions')) continue;
+        const code = tokens(source).map(token => token.literal ? '' : token.value).join(' ');
+        if (/\. installAutoEnqueueListener \(/.test(code)) listeners.push(owner);
+        if (/chrome \. permissions \. request \(/.test(code)) requests.push(owner);
+    }
+    assert.deepEqual(listeners.sort(), ['runtime/background/cloudSyncHandler.ts', 'ui/options/options.ts']);
+    assert.deepEqual(requests, ['runtime/capabilities/platformAuthorization.ts']);
+});

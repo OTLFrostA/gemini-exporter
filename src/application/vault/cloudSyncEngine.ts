@@ -1,3 +1,4 @@
+import { createVaultRestore } from './cloudArchiveCodec.js';
 import { OperationError } from '../../shared/errors/operationError.js';
 import { applicationHost } from '../host.js';
 import type { CloudVaultClient, VaultRecordClient } from './transport/vaultClient.js';
@@ -11,7 +12,6 @@ import {
     toStoredCloudSession,
     withVaultOperation,
     type ActivateKeyring,
-    type AutoEnqueueSuppression,
     type CloudFlushResult,
     type CloudPullResult,
     type CloudSyncEngine,
@@ -26,7 +26,6 @@ export function createCloudSyncEngine(deps: {
 } = {}): CloudSyncEngine & { activateVaultKeyring: ActivateKeyring; resumePendingOutbox(): Promise<void> } {
     const now = deps.now ?? Date.now;
     const backgroundTasks = new Set<Promise<void>>();
-    let suppressAutoEnqueueDepth = 0;
     let activeSyncNow: Promise<{ pull: CloudPullResult; push: CloudFlushResult }> | null = null;
 
     const trackBackground = (task: Promise<void>): void => {
@@ -34,24 +33,17 @@ export function createCloudSyncEngine(deps: {
         void task.finally(() => { backgroundTasks.delete(task); });
     };
 
-    const suppression: AutoEnqueueSuppression = {
-        isSuppressed: () => suppressAutoEnqueueDepth > 0,
-        async withSuppressed<T>(work: () => Promise<T>): Promise<T> {
-            suppressAutoEnqueueDepth++;
-            try { return await work(); }
-            finally { suppressAutoEnqueueDepth--; }
-        },
-    };
+    const restore = createVaultRestore();
 
     const connection = createVaultConnection({
         client: deps.client,
         localFolderClient: deps.localFolderClient,
         now,
     });
-    const pullSync = createVaultPullSync({ connection, suppression, now });
+    const pullSync = createVaultPullSync({ connection, restore, now });
     const pushSync = createVaultPushSync({
         connection,
-        suppression,
+        restore,
         now,
         trackBackground,
         isSyncNowActive: () => activeSyncNow !== null,
