@@ -1,3 +1,4 @@
+import { acceptsExtensionSender } from '../api/extensionSender.js';
 import { defaultCloudSyncEngine } from '../../application/vault/cloudSyncEngine.js';
 import { isAccountId } from '../../l2/accountRegistry.js';
 import { VAULT_RETRY_ALARM } from '../api/applicationHost.js';
@@ -21,17 +22,7 @@ export function initCloudSyncBackground(): void {
 
 /** Trigger background outbox reconciliation when an extension context broadcasts `domainChanged`. */
 export function handleCloudSyncMessage(message: unknown, sender?: chrome.runtime.MessageSender): void {
-    if (!sender || sender.id !== chrome.runtime.id) {
-        return;
-    }
-    const extOrigin = typeof chrome.runtime?.getURL === 'function' ? chrome.runtime.getURL('') : `chrome-extension://${chrome.runtime.id}/`;
-    const fromExtensionOrigin = typeof sender.url === 'string' && sender.url.startsWith(extOrigin);
-    if (!fromExtensionOrigin && sender.tab) {
-        return;
-    }
-    if (sender.url && !fromExtensionOrigin) {
-        return;
-    }
+    if (!acceptsExtensionSender(sender, 'allow-extension-tab')) return;
     if (!message || typeof message !== 'object' || !('action' in message)) {
         return;
     }

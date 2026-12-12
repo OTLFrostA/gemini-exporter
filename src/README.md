@@ -5,6 +5,7 @@ defines the module boundaries used by this directory tree:
 
 | Directory | Design module and responsibility |
 | --- | --- |
+| `l1/factory` | Provider construction, registered scan clients and task-specific resource binding |
 | `l1/client` | [L1](https://app.notion.com/p/3fb5d4d759e1812f9962cf24dcf9116a): provider requests, pagination and credentials (decoupled from L2 writes via `ProviderHost`) |
 | `l1/sniffer` | L1: passive provider request/response capture and serialized source message bridges (DOM observers live in `runtime/content`) |
 | `l1/parsers`, `l1/protocol` | L1: source decoding, provider wire schemas and unbound parse results |

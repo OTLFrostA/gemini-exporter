@@ -1,3 +1,5 @@
+import { acceptsExtensionSender } from './extensionSender.js';
+
 type DomainChangeListener = (accountId: string) => void | Promise<void>;
 const listeners = new Set<DomainChangeListener>();
 
@@ -12,8 +14,7 @@ function deliver(listener: DomainChangeListener, accountId: string): void {
 export function observeDomainChanges(listener: DomainChangeListener): () => void {
     listeners.add(listener);
     const receive = (message: unknown, sender: chrome.runtime.MessageSender): void => {
-        if (sender.id !== chrome.runtime.id || sender.tab
-            || sender.url && !sender.url.startsWith(chrome.runtime.getURL(''))
+        if (!acceptsExtensionSender(sender, 'non-tab')
             || !message || typeof message !== 'object' || !('action' in message) || message.action !== 'domainChanged'
             || !('accountId' in message) || typeof message.accountId !== 'string') return;
         deliver(listener, message.accountId);

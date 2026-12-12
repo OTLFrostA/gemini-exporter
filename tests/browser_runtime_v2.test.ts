@@ -913,23 +913,18 @@ test('Live Save serializes same-Key writes and coalesces trailing events without
     assert.deepEqual(calls, [false, true, false], 'settled task is removed');
 });
 
-test('Claude discovery admits normalized organizations, not raw remote JSON records', async () => {
+test('Claude discovery admits L1 candidates in order and skips empty results', async () => {
     const first = '11111111-1111-4111-8111-111111111111';
     const second = '22222222-2222-4222-8222-222222222222';
-    let raw: unknown = [
-        null, 'invalid', { uuid: 'bad', name: 'foreign', capabilities: ['chat'] },
-        { uuid: first, name: '  First team  ', capabilities: ['chat'] },
-        { uuid: second, name: 42, capabilities: ['files'] },
+    let candidates: { providerAccountId: string; displayName?: string }[] = [
+        { providerAccountId: first, displayName: 'First team' }, { providerAccountId: second },
     ];
     const registered: Array<{ id: string; name: unknown }> = [];
     const { discoverClaudeAccounts } = load('src/runtime/capabilities/claudeDiscovery.ts', {
-        'src/l1/sniffer/claude/observation.js': {
-            claudeUuid: (value: unknown): value is string => value === first || value === second,
-        } satisfies Pick<typeof import('../src/l1/sniffer/claude/observation.js'), 'claudeUuid'>,
         'src/l1/client/claude/claudeAccess.js': {
             hasClaudeAccess: async () => true,
-            readClaudeSource: async (path: string) => { assert.equal(path, '/api/organizations'); return raw; },
-            ensureClaudeRegistered: async () => undefined,
+            ensureClaudeRegistered: async () => true,
+            discoverClaudeCandidates: async () => candidates,
         },
         'src/runtime/capabilities/platformInjection.js': { syncPlatformContentScripts: async () => undefined },
         'src/runtime/api/accountRegistry.js': {
@@ -940,19 +935,11 @@ test('Claude discovery admits normalized organizations, not raw remote JSON reco
         },
     });
     const found = await discoverClaudeAccounts();
-    assert.deepEqual(found.map((a: { id: string }) => a.id), [first]);
-    assert.deepEqual(registered, [{ id: first, name: 'First team' }]);
-
-    raw = [{ uuid: second, name: 42, capabilities: { chat: true } }];
-    await discoverClaudeAccounts();
-    assert.deepEqual(registered.at(-1), { id: second, name: undefined },
-        'the single-org fallback must not pass unvalidated names');
-
-    for (const malformed of ['invalid', '-'.repeat(36), '111111111-111-4111-8111-111111111111']) {
-        raw = [{ uuid: malformed, name: 'wrong', capabilities: ['chat'] }];
-        assert.deepEqual(await discoverClaudeAccounts(), [], 'invalid UUID must not become an Account');
-        assert.equal(registered.length, 2, 'invalid UUID must never reach the Registry');
-    }
+    assert.deepEqual(found.map((a: { id: string }) => a.id), [first, second]);
+    assert.deepEqual(registered, [{ id: first, name: 'First team' }, { id: second, name: undefined }]);
+    candidates = [];
+    assert.deepEqual(await discoverClaudeAccounts(), []);
+    assert.equal(registered.length, 2);
 });
 
 
@@ -970,4 +957,24 @@ test('Detail IPC decoder rejection prevents L2 admission and view invalidation',
         accountId: uuid, conversationId: 'abc', detail: detailFact }), { ok: false, error: 'schema rejected' });
     assert.equal(calls, 0);
     assert.deepEqual(notifications, []);
+});
+
+test('domain invalidation and Vault retain distinct extension-tab policies', t => {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, 'chrome');
+    Object.defineProperty(globalThis, 'chrome', { configurable: true, writable: true, value: chromeBase() });
+    t.after(() => {
+        if (previous) Object.defineProperty(globalThis, 'chrome', previous);
+        else Reflect.deleteProperty(globalThis, 'chrome');
+    });
+    const { acceptsExtensionSender } = load('src/runtime/api/extensionSender.ts', {});
+    const page = { id: 'ext', url: 'chrome-extension://ext/src/ui/options/options.html' };
+    for (const policy of ['non-tab', 'allow-extension-tab']) {
+        assert.equal(acceptsExtensionSender(undefined, policy), false);
+        assert.equal(acceptsExtensionSender({ id: 'ext' }, policy), true);
+        assert.equal(acceptsExtensionSender(page, policy), true);
+        assert.equal(acceptsExtensionSender({ ...page, id: 'foreign' }, policy), false);
+        assert.equal(acceptsExtensionSender({ id: 'ext', tab: { id: 1 } }, policy), false);
+        assert.equal(acceptsExtensionSender(sender, policy), false);
+        assert.equal(acceptsExtensionSender({ ...page, tab: { id: 1 } }, policy), policy === 'allow-extension-tab');
+    }
 });

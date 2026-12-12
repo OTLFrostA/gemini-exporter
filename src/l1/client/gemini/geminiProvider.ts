@@ -12,7 +12,6 @@ import {
 import type { GeminiProviderClient, GeminiProviderContract } from './geminiContracts.js';
 import type { ProviderListOptions, ListEnd, ProviderReadiness } from '../aiProvider.js';
 import { ProviderListError } from '../aiProvider.js';
-import { ProviderRegistry } from '../providerRegistry.js';
 import { GeminiAPIClient, ConfirmedGeminiConversationNotFound } from './geminiClient.js';
 import credentials from './api/credentialManager.js';
 import { geminiListObservation } from './listObservation.js';
@@ -156,4 +155,3 @@ export class GeminiProvider implements GeminiProviderContract {
     }
 }
 export const defaultGeminiProvider = new GeminiProvider();
-ProviderRegistry.register(defaultGeminiProvider);

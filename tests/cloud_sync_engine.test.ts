@@ -1,3 +1,4 @@
+import { applicationHost } from '../src/application/host.js';
 import { type PortableCloudConversation } from "../src/l2/cloudPayload.js";
 import { CLOUD_CONVERSATION_SCHEMA } from "../src/l2/cloudPayload.js";
 import { describe as __suiteDescribe } from 'node:test';
@@ -37,7 +38,7 @@ import { encodePortableCloudConversation } from "../src/l2/cloudPayload.js";
 import { listAccounts } from "../src/l3a/storageService.js";
 import { openCloudConversation } from "../src/application/vault/cloudArchiveCodec.js";
 import { portableVaultSubject } from "../src/application/vault/cloudArchiveCodec.js";
-import { restoreCloudConversationsToLocal } from "../src/application/vault/cloudArchiveCodec.js";
+import { createVaultRestore, restoreCloudConversationsToLocal } from "../src/application/vault/cloudArchiveCodec.js";
 import { sealCloudConversation } from "../src/application/vault/cloudArchiveCodec.js";
 import { runExport } from "../src/application/export/runExport.js";
 import { __getZipConstructor } from "../src/l4/packaging/writers/zipWriter.js";
@@ -1598,4 +1599,27 @@ test("index-only cloud restore counts partial updates and equal facts while reje
         ]), /Invalid conversation index schema/);
     } finally { env.restore(); }
 });
+});
+
+test('restore suppression is engine-local, overlaps safely and clears on rejection', async t => {
+    const env = indexStorage();
+    try {
+        await env.ready;
+        const restore = createVaultRestore();
+        let rejectRead: (reason: Error) => void = () => assert.fail('expected account lookup');
+        const lookup = t.mock.method(applicationHost(), 'getOrCreateAccount', () =>
+            new Promise<never>((_, reject) => { rejectRead = reject; }));
+        const pending = restore.apply([{
+            schema: CLOUD_CONVERSATION_SCHEMA, version: 1,
+            account: { providerId: 'gemini', providerAccountId: 'restore-overlap' },
+            conversationId: 'test', index: { updatedAt: 100 },
+        }]);
+        assert.equal(lookup.mock.callCount(), 1);
+        assert.equal(createVaultRestore().isRestoring(), false);
+        await restore.apply([]);
+        assert.equal(restore.isRestoring(), true);
+        rejectRead(new Error('lookup failed'));
+        await assert.rejects(pending, /lookup failed/);
+        assert.equal(restore.isRestoring(), false);
+    } finally { env.restore(); }
 });

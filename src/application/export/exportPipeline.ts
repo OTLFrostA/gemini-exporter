@@ -9,7 +9,7 @@ import { getDirectoryHandle } from '../../l3a/storageService.js';
 import type { ConversationKey } from '../../l2/conversationKey.js';
 import type { ReadonlyDomain } from '../../l2/runtimeValidation.js';
 import type { AIProvider } from '../../l1/client/aiProvider.js';
-import { createTaskProvider } from '../../l1/client/taskProvider.js';
+import { createTaskProvider } from '../../l1/factory/taskProvider.js';
 import { createSourceResourceContext } from '../../l1/resources/sourceResources.js';
 import type { ResourceFailure } from '../../shared/resources/resourceResult.js';
 import { createExportPathPlanner, planExportPaths, buildExportFiles, buildResourceFiles, type ExportPathPlan } from '../../l4/packaging/index.js';

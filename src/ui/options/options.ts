@@ -22,6 +22,7 @@ import { exportSummary } from '../shared/exportSummary.js';
 import { showRatingPromptIfEligible } from '../shared/ratingPrompt.js';
 import { readSettings } from '../shared/readSettings.js';
 import { errorText, observeSettings, text } from '../shared/settings.js';
+import { defaultCloudSyncEngine } from '../../application/vault/cloudSyncEngine.js';
 import { mountCloudVaultPanel, type CloudVaultControllerHandle } from './controllers/cloudVaultController.js';
 import { createDiagnosticLogController, type LogLevel } from './controllers/diagnosticLogController.js';
 import type { UIExportRequest } from './controllers/exportController.js';
@@ -649,6 +650,7 @@ async function initWorkbench(): Promise<void> {
         scheduleDomainRefresh();
     });
 
+    let stopAutoEnqueue: (() => void) | undefined;
     let disposed = false;
     window.addEventListener('focus', onFocus);
     window.addEventListener('pagehide', () => {
@@ -657,6 +659,7 @@ async function initWorkbench(): Promise<void> {
         if (foreground.kind !== 'idle') foreground.controller.abort();
         scanRunner.stopScan();
         settingsControls?.dispose();
+        stopAutoEnqueue?.();
         cloudPanel?.unmount();
         taskPanel.unmount();
         unmountList();
@@ -672,6 +675,7 @@ async function initWorkbench(): Promise<void> {
     settings = await readSettings();
     if (disposed) return;
     if (settings.exportDelivery === 'googleDrive') drivePanel.restoreConnection();
+    stopAutoEnqueue = defaultCloudSyncEngine.installAutoEnqueueListener();
     cloudPanel = mountCloudVaultPanel({
         onStatus: (msg, level) => status(msg, level),
         onRestored: async () => { await refresh(); },

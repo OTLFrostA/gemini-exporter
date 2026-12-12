@@ -40,7 +40,7 @@ import {
     ensureChatGPTRegistered,
     hasChatGPTAccess,
 } from '../src/l1/client/chatgpt/chatgptAccess.js';
-import { requestPlatformsAccess } from '../src/l1/client/platformAccess.js';
+import { requestPlatformAuthorization } from '../src/runtime/capabilities/platformAuthorization.js';
 import { ChatGPTProvider } from '../src/l1/client/chatgpt/chatgptProvider.js';
 import { listGen as chatgptListGen } from './fixtures/providers/chatgpt.js';
 import { sessionGen as chatgptSessionGen } from './fixtures/providers/chatgptSession.js';
@@ -647,7 +647,7 @@ test('ChatGPT registry stays inert until the unified platform authorization gran
     try {
         holder.chrome = undefined;
         assert.equal(await hasChatGPTAccess(), false);
-        assert.equal(await requestPlatformsAccess(['chatgpt']), false);
+        assert.equal(await requestPlatformAuthorization(['chatgpt']), false);
         assert.equal(await ensureChatGPTRegistered(), false);
         let granted = false;
         holder.chrome = {
@@ -660,7 +660,7 @@ test('ChatGPT registry stays inert until the unified platform authorization gran
             },
         };
         assert.equal(await hasChatGPTAccess(), false);
-        assert.equal(await requestPlatformsAccess(['chatgpt']), true);
+        assert.equal(await requestPlatformAuthorization(['chatgpt']), true);
         assert.equal(await hasChatGPTAccess(), true);
         assert.equal(await ensureChatGPTRegistered(), true);
     } finally {

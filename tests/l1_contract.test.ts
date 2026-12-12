@@ -1,3 +1,6 @@
+import { discoverChatGPTCandidates } from '../src/l1/client/chatgpt/chatgptAccess.js';
+import { claudeAccountCandidates } from '../src/l1/client/claude/organizations.js';
+import { createTaskProvider, providerForScan } from '../src/l1/factory/taskProvider.js';
 import type { ChatGPTConversationNode } from '../src/l1/parsers/chatgpt/chatgptTypes.js';
 import { parseGeminiRequest } from '../src/l1/parsers/gemini/rpc/request.js';
 import { geminiListPage, geminiListPages, GEMINI_LIST_CAPTURE } from './fixtures/providers/geminiListCapture.js';
@@ -460,4 +463,50 @@ test('L1 successive Takeout tasks keep ZIP handles isolated and release independ
         second.release();
         assert.ok(await getDetail(key));
     } finally { first.release(); second.release(); }
+});
+
+test('Claude discovery decodes only verified chat organizations with a single-org fallback', () => {
+    const first = '11111111-1111-4111-8111-111111111111';
+    const second = '22222222-2222-4222-8222-222222222222';
+    const raw: unknown = [
+        null, 'invalid', { uuid: 'bad', name: 'foreign', capabilities: ['chat'] },
+        { uuid: first, name: '  First team  ', capabilities: ['chat'] },
+        { uuid: second, name: 42, capabilities: ['files'] },
+    ];
+    assert.deepEqual(claudeAccountCandidates(raw), [{ providerAccountId: first, displayName: 'First team' }]);
+    assert.deepEqual(claudeAccountCandidates([{ uuid: second, name: 42, capabilities: { chat: true } }]),
+        [{ providerAccountId: second, displayName: undefined }]);
+    assert.deepEqual(claudeAccountCandidates([{ uuid: first }, { uuid: second }]), []);
+    for (const uuid of ['invalid', '-'.repeat(36), '111111111-111-4111-8111-111111111111']) {
+        assert.deepEqual(claudeAccountCandidates([{ uuid, name: 'wrong', capabilities: ['chat'] }]), []);
+    }
+    assert.throws(() => claudeAccountCandidates(null), /organization response changed/);
+});
+
+test('scans reuse registered Gemini while detail tasks own fresh instances', () => {
+    const resources = createSourceResourceContext();
+    try {
+        assert.equal(providerForScan('gemini', resources), defaultGeminiProvider);
+        const provider = createTaskProvider('gemini', resources);
+        assert.notEqual(provider, defaultGeminiProvider);
+        assert.notEqual(provider, createTaskProvider('gemini', resources));
+    } finally { resources.release(); }
+});
+
+test('ChatGPT discovery requires a session token and returns only account fields', async t => {
+    const session = { user: { id: 'person', email: 'A@EXAMPLE.COM', name: ' Ada ' }, account: { id: 'work' } };
+    const replies = [
+        Response.json(session), Response.json({ ...session, accessToken: 'fixture' }),
+        new Response(null, { status: 401 }),
+    ];
+    t.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
+        assert.equal(url, 'https://chatgpt.com/api/auth/session');
+        assert.deepEqual(options, { credentials: 'include' });
+        return replies.shift();
+    });
+    assert.deepEqual(await discoverChatGPTCandidates(), []);
+    assert.deepEqual(await discoverChatGPTCandidates(), [{
+        providerAccountId: JSON.stringify(['person', 'work']), email: 'a@example.com', displayName: 'Ada',
+    }]);
+    await assert.rejects(discoverChatGPTCandidates(), /ChatGPT session failed: 401/);
 });

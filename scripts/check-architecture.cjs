@@ -6,9 +6,9 @@
  *
  * Enforces:
  *   1. Strict layer dependency allowlist (DAG across shared/l2/l3a/l3b/l4/l1/migration/application/runtime/ui/entrypoints).
- *   2. Application cannot directly import concrete platform clients under l1/client/<platform>/.
+ *   2. Application cannot directly import concrete platform clients or the registry.
  *   3. Zero file-level cycles across src/ (including type-only edges).
- *   4. Zero cross-layer cycles across src/.
+ *   4. Zero layer, depth-two module and containing-directory cycles across src/.
  */
 
 const fs = require('node:fs');
@@ -167,6 +167,7 @@ function analyzeArchitecture(srcRoot) {
     const fileGraph = new Map();
     const layerGraph = new Map();
     const subModuleGraph = new Map();
+    const directoryGraph = new Map();
     const layerViolations = [];
     const platformViolations = [];
 
@@ -180,6 +181,8 @@ function analyzeArchitecture(srcRoot) {
         const rel = path.relative(srcRoot, file).replace(/\\/g, '/');
         const srcLayer = rel.split('/')[0];
         const srcSubModule = subModuleUnit(rel);
+        const directory = path.posix.dirname(rel);
+        if (!directoryGraph.has(directory)) directoryGraph.set(directory, new Set());
         if (!fileGraph.has(rel)) fileGraph.set(rel, new Set());
         if (!layerGraph.has(srcLayer)) layerGraph.set(srcLayer, new Set());
         if (!subModuleGraph.has(srcSubModule)) subModuleGraph.set(srcSubModule, new Set());
@@ -188,6 +191,7 @@ function analyzeArchitecture(srcRoot) {
             const target = resolveRelativeImport(srcRoot, file, spec);
             if (!target || target === rel) continue;
             fileGraph.get(rel).add(target);
+            directoryGraph.get(directory).add(path.posix.dirname(target));
 
             const dstLayer = target.split('/')[0];
             const dstSubModule = subModuleUnit(target);
@@ -201,8 +205,9 @@ function analyzeArchitecture(srcRoot) {
                     layerViolations.push(`${rel} -> ${target} (forbidden ${srcLayer} -> ${dstLayer})`);
                 }
             }
-            if (srcLayer === 'application' && CONCRETE_PLATFORM_CLIENT_RE.test(target)) {
-                platformViolations.push(`${rel} -> ${target} (application must use taskProvider/aiProvider, not concrete platform client)`);
+            if (srcLayer === 'application' && (CONCRETE_PLATFORM_CLIENT_RE.test(target) ||
+                target === 'l1/client/providerRegistry.ts')) {
+                platformViolations.push(`${rel} -> ${target} (application must use taskProvider/aiProvider, not concrete clients or the registry)`);
             }
         }
     }
@@ -218,6 +223,7 @@ function analyzeArchitecture(srcRoot) {
         fileCycles,
         layerCycles,
         subModuleCycles,
+        directoryCycles: tarjanScc(directoryGraph),
     };
 }
 
@@ -230,7 +236,8 @@ if (require.main === module) {
         report.platformViolations.length > 0 ||
         report.fileCycles.length > 0 ||
         report.layerCycles.length > 0 ||
-        report.subModuleCycles.length > 0;
+        report.subModuleCycles.length > 0 ||
+        report.directoryCycles.length > 0;
 
     if (failed) {
         console.error('[arch-gate] FAILED:');
@@ -238,12 +245,13 @@ if (require.main === module) {
         for (const v of report.platformViolations) console.error('  [platform] ' + v);
         for (const c of report.layerCycles) console.error('  [layer-cycle] ' + c.join(' <-> '));
         for (const c of report.subModuleCycles) console.error('  [submodule-cycle] ' + c.join(' <-> '));
+        for (const c of report.directoryCycles) console.error('  [directory-cycle] ' + c.join(' <-> '));
         for (const c of report.fileCycles) console.error('  [file-cycle] ' + c.join(' <-> '));
         process.exit(1);
     }
 
     console.log(
-        `[arch-gate] PASS: ${report.fileCount} files, 0 layer violations, 0 platform leaks, 0 file cycles, 0 layer cycles, 0 submodule cycles (${Date.now() - t0}ms)`,
+        `[arch-gate] PASS: ${report.fileCount} files, 0 layer violations, 0 platform leaks, 0 file cycles, 0 layer cycles, 0 submodule cycles, 0 directory cycles (${Date.now() - t0}ms)`,
     );
 }
 

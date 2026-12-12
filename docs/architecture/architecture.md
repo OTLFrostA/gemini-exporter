@@ -8,7 +8,7 @@ For a high-level summary and platform support matrix, see [CURRENT_ARCHITECTURE.
 
 ## 1. Layer & Sub-Module Dependency DAG
 
-All production modules under `src/` are partitioned into 11 strict architectural layers with **zero file cycles, zero cross-layer cycles, and zero depth-2 sub-module cycles** (enforced automatically by `scripts/check-architecture.cjs`):
+All production modules under `src/` are partitioned into 11 strict architectural layers with **zero file cycles, zero cross-layer cycles, and zero depth-2 sub-module cycles and zero cycles among immediate containing directories** (enforced automatically by `scripts/check-architecture.cjs`):
 
 ```text
 entrypoints ──► ui, runtime
@@ -27,7 +27,7 @@ shared      ──► (none)
 ### Key Boundary Invariants
 1. **`L2` never imports `L3a`**: Domain admission modules (`accountAdmission.ts`, `ingestion.ts`, `coverageAdmission.ts`, `readConversation.ts`, `sourceCooldown.ts`) interact with storage exclusively through the `DomainStoragePort` (`src/l2/storagePort.ts`), keeping `L2` pure and independently testable.
 2. **`L1` never writes directly to `L2` persistence**: `AIProvider` implementations under `src/l1/client/` depend only on the `ProviderHost` port (`src/l1/client/providerHost.ts`) injected by `runtime/api/providerHost.ts`. `L1` owns transport, wire decoding, pagination, and resource byte acquisition; `Application` and `Runtime` own admission and side-effects.
-3. **`Application` never imports concrete platform clients**: `src/application/` interacts with platforms through `taskProvider` / `aiProvider` abstractions, never directly importing `src/l1/client/{gemini,chatgpt,claude,grok}/`.
+3. **`Application` never imports concrete platform clients**: `src/application/` interacts with platforms through `taskProvider` / `aiProvider` abstractions, never directly importing concrete clients or the provider registry. `l1/factory/taskProvider.ts` resolves scans through the registry first. Export and refresh create fresh built-in providers with task resources. Custom IDs retain registry fallback.
 4. **Execution-context & bundle isolation**:
    - **Options (`dist/ui/options.js`)**: Direct `L3a` IndexedDB access and in-process 5-format export execution (required for Blob downloads and `showDirectoryPicker`).
    - **Background Service Worker (`dist/background/background.js`)**: Sole caller of `src/migration/upgradeV1.ts` (via `runtime/background/readiness.ts`), durable Encrypted Vault outbox processing, Content Script IPC ingestion, and background Live Save (`runMarkdownExport`).
@@ -58,7 +58,8 @@ All four supported platforms (`gemini`, `chatgpt`, `grok`, `claude`) share one d
 - **Sniffer vs. DOM Observer Separation**:
   - `src/l1/sniffer/{gemini,chatgpt,claude,grok}/` owns pure wire/event observation and serialized `window.postMessage` bridging.
   - Page DOM `MutationObserver`s (such as Grok response observation and Claude sidebar observation) live in `src/runtime/content/{grokContent,claudeContent}.ts`, keeping `L1` decoupled from UI/DOM element IDs.
-- **Optional Permissions**: Each platform uses optional host permissions in `manifest.json` (`src/runtime/capabilities/platformAuthorization.ts` & `platformInjection.ts`).
+- **Account discovery**: Runtime coordinates access, tab presence, script activation and registration. L1 returns candidate identities after decoding source responses. Claude membership and discovery share the organization decoder. Only discovery applies chat selection and the single-organization fallback.
+- **Optional Permissions**: Runtime initiates the permission request synchronously during the click gesture. L1 checks existing grants. Each platform uses optional host permissions in `manifest.json` (`src/runtime/capabilities/platformAuthorization.ts` & `platformInjection.ts`).
 
 ---
 
@@ -94,6 +95,7 @@ The optional Encrypted Vault is a self-contained Application workflow supporting
   - Server HTTP 413 (`CLOUD_RECORD_TOO_LARGE`) is classified identically to client-side size limits (`oversizedBytes`) without stalling outbox flushes or bricking cloud key rotation.
   - Failed retries are tracked by `retriedEnqueueIds` (`entry.enqueueId`) rather than breaking the loop or blocking same-conversation re-enqueues arriving during an active PUT.
 - **Bounded Pull (`vaultPullSync.ts`)**: Downloads and commits remote records in slices of 10 to bound peak decoded AST memory.
+- **Commit subscriptions**: The Worker and Options page each install their own listener. Options releases it on page teardown. Popup does not install one. Each engine tracks overlapping local restores and suppresses auto-enqueue until all settle, including rejection.
 - **Cross-Context Locking**: Coordinates via `navigator.locks` (`withVaultOperation` wrapping multi-step operations such as `setIncludeDetail`), with an in-process Promise-chain fallback in `localFolderVaultClient.ts` when Web Locks are unavailable.
 
 ---
@@ -105,6 +107,7 @@ The optional Encrypted Vault is a self-contained Application workflow supporting
 - **Bounded Tab Probes**: `preparePlatformTab` and `providerHost` wrap `chrome.tabs.sendMessage({ action: 'getAccountContext' })` in a 3000ms timeout and validate replies via `readAccountContextReply`.
 
 ### 6.2 Zero-Payload Invalidation & Coalescing
+- `runtime/api/extensionSender.ts` checks extension identity and URL for invalidations. View observers exclude tab senders. Background Vault reconciliation also accepts tabs with an extension URL. Both routes reject web page origins.
 - Writers commit to `L3a` first and emit lightweight `notifyDomainChanged(accountId)` broadcasts (no conversation bodies or directory handles over IPC).
 - `batchAdmitImports.ts` avoids duplicate tail notifications when `total % sliceSize === 0`.
 - Options (`src/ui/options/options.ts`) coalesces incoming `domainChanged` events (16ms idle / 150ms while scanning or busy) and invokes `cloudPanel.onDomainChanged` inside the coalesced flush loop.
@@ -121,7 +124,7 @@ The optional Encrypted Vault is a self-contained Application workflow supporting
 
 | Gate / Command | What It Enforces |
 | :--- | :--- |
-| `node scripts/check-architecture.cjs` | 11-layer DAG allowlist, no `application -> l1/client/<platform>`, 0 file/layer/submodule cycles across `src/`. |
+| `node scripts/check-architecture.cjs` | 11-layer DAG allowlist, no direct Application imports of platform clients or registry, 0 file/layer/submodule/directory cycles across `src/`. |
 | `node scripts/check-zero-any.cjs` | Zero explicit `any` across all `src/**/*.{ts,tsx}` + 18 scoped non-`src/` files, plus type-aware unsafe-any lint (`check-domain-trust-lint.cjs`). |
 | `tests/arch/*` | Compiler-based zero-cast/zero-`!` trust boundary (`.ts` + `.tsx`), semantic layer rules, storage write guards, and circular dependency checks. |
 | `npm run test:v2:unit-isolation` | Strict runtime `Module._compile` guard (`v2UnitRealModuleGuard.cjs`) verifying all 10 module owners pass with real DAG-permitted pure collaborators and typed doubles at I/O boundaries. |

@@ -32,9 +32,10 @@ try {
     writeFileSync(configPath, JSON.stringify({
         extends: path.join(root, 'tsconfig.json'),
         files,
-        include: [],
+        // The temporary config lives outside the project and cannot discover its ambient types.
+        include: [path.join(root, 'src/**/*.d.ts')],
         exclude: [],
-        compilerOptions: { noEmit: true },
+        compilerOptions: { noEmit: true, typeRoots: [path.join(root, 'node_modules/@types')] },
     }));
     const command = path.join(root, 'node_modules', '.bin', 'tsc');
     const run = spawnSync(command, ['--project', configPath, '--pretty', 'false'], {
@@ -46,7 +47,7 @@ try {
     const fileOf = line => /^\s*(.+?)\(\d+,\d+\): error TS\d+:/.exec(line)?.[1];
     const scoped = diagnostics.filter(line => {
         const file = fileOf(line);
-        return file !== undefined && included.has(path.resolve(root, file));
+        return file === undefined || included.has(path.resolve(root, file));
     });
     if (scoped.length) {
         process.stderr.write(scoped.join('\n') + '\n');
