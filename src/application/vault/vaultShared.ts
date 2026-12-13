@@ -40,6 +40,7 @@ export function toStoredCloudSession(session: CloudSyncSessionState | ActiveClou
         ...(session.folderName ? { folderName: session.folderName } : {}),
         ...(session.sealedCredentials ? { sealedCredentials: session.sealedCredentials } : {}),
         ...(session.keyMismatch ? { keyMismatch: true } : {}),
+        ...(session.lastFullScanAt !== undefined ? { lastFullScanAt: session.lastFullScanAt } : {}),
         ...(session.enabledSinceAt !== undefined ? { enabledSinceAt: session.enabledSinceAt } : {}),
     };
     return stored;
@@ -97,7 +98,7 @@ export interface CloudSyncEngine {
     enqueueAllExistingHistory(): Promise<number>;
     flushOutbox(signal?: AbortSignal): Promise<CloudFlushResult>;
     pullChanges(signal?: AbortSignal): Promise<CloudPullResult>;
-    syncNow(signal?: AbortSignal): Promise<{ pull: CloudPullResult; push: CloudFlushResult }>;
+    syncNow(signal?: AbortSignal, mode?: 'manual' | 'automatic'): Promise<{ pull: CloudPullResult; push: CloudFlushResult }>;
     getStatusSnapshot(): Promise<CloudSyncStatusSnapshot>;
     resetVaultWithCurrentKey(): Promise<void>;
     reconcilePostToggleAccount(accountId: string): Promise<void>;

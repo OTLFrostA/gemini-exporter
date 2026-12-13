@@ -1,3 +1,4 @@
+import { acknowledgePendingChanges, listPendingChanges } from '../../l3a/batchStorageService.js';
 import { applicationHost } from '../host.js';
 import { OperationError, operationIssue } from '../../shared/errors/operationError.js';
 import { deriveBlindRecordId, type VaultKeyring } from '../../shared/crypto/index.js';
@@ -5,7 +6,7 @@ import { calculateBackoff } from '../../shared/utils/retryUtils.js';
 import { DEFAULT_ACCOUNT_KEY } from '../../l2/accountRegistry.js';
 import type { ConversationKey } from '../../l2/conversationKey.js';
 import { encodePortableCloudConversation, type PortableConversationSource } from '../../l2/cloudPayload.js';
-import { getAccount, getDetail, getIndex, listAccounts, listIndexes } from '../../l3a/storageService.js';
+import { getAccount, getDetail, listAccounts, listIndexes } from '../../l3a/storageService.js';
 import {
     enqueueCloudOutboxKeys,
     getCloudSyncSession,
@@ -19,12 +20,11 @@ import {
 import { getSettings } from '../settings/index.js';
 import {
     openCloudConversation,
-    type createVaultRestore,
+    restoreCloudConversationsToLocal,
     sealCloudConversation,
 } from './cloudArchiveCodec.js';
 import type { VaultConnection } from './vaultConnection.js';
 import {
-    CLOUD_SYNC_CROSS_CONTEXT_LOCK,
     matchesSyncedPayload,
     readLocalSyncSource,
     sha256BytesHex,
@@ -36,12 +36,10 @@ import {
 
 export function createVaultPushSync(ctx: {
     readonly connection: VaultConnection;
-    readonly restore: ReturnType<typeof createVaultRestore>;
     readonly now: () => number;
     readonly trackBackground: (task: Promise<void>) => void;
-    readonly isSyncNowActive: () => boolean;
 }) {
-    const { connection, restore, now, trackBackground, isSyncNowActive } = ctx;
+    const { connection, now, trackBackground } = ctx;
     let activeFlush: Promise<CloudFlushResult> | null = null;
 
     const retryEntry = async (entry: CloudOutboxEntry, error: unknown): Promise<void> => {
@@ -181,7 +179,7 @@ export function createVaultPushSync(ctx: {
                 const remotePortable = await openCloudConversation({
                     keyring, blindRecordId: sealed.blindRecordId, revision: remote.revision, envelope: remote.envelope,
                 });
-                await restore.apply([remotePortable]);
+                await restoreCloudConversationsToLocal([remotePortable]);
                 const remoteJson = encodePortableCloudConversation(account, {
                     index: { ...remotePortable.index, key },
                     ...(remotePortable.detail !== undefined ? { detail: { ...remotePortable.detail, key } } : {}),
@@ -313,68 +311,58 @@ export function createVaultPushSync(ctx: {
         return unsynced.length;
     };
 
-    const reconcilePostToggleAccount = async (accountId: string): Promise<void> => {
-        if (restore.isRestoring() || isSyncNowActive() || !accountId) return;
-        const runReconcile = async () => {
-            const [settings, session, acc] = await Promise.all([
-                getSettings(),
-                getCloudSyncSession(),
-                getAccount(accountId),
-            ]);
-            if (!settings.cloudSyncEnabled || !session || session.keyMismatch) return;
-            if (!acc || acc.providerAccountId === DEFAULT_ACCOUNT_KEY) return;
-            const includeDetail = settings.cloudSyncIncludeDetail === true;
-            const cutoff = session.enabledSinceAt ?? 0;
-            const indexes = await listIndexes(accountId);
-            const candidates: ConversationKey[] = [];
-            for (const idx of indexes) {
-                const synced = await getSyncedCloudRecord(session.ownerSubject, idx.key);
-                const activity = idx.updatedAt ?? idx.activityAt ?? idx.createdAt ?? 0;
-                if (!synced && activity > 0 && activity < cutoff) continue;
-                const detail = includeDetail ? await getDetail(idx.key) : null;
-                const source: PortableConversationSource = detail ? { index: idx, detail } : { index: idx };
-                const sha = await sha256Utf8Hex(encodePortableCloudConversation(acc, source));
-                if (matchesSyncedPayload(synced, sha, session.backend === 'local-folder' && !detail)) continue;
-                candidates.push(idx.key);
+    // A crash between databases can replay a handoff. Advance by key so hot rows
+    // cannot starve later pages. Rewrites behind the cursor keep their own wake-up.
+    const transferPageLoop = async (accountId?: string): Promise<boolean> => {
+        const session = await getCloudSyncSession();
+        if (!session || session.keyMismatch) return false;
+        let transferred = false;
+        let after: ConversationKey | undefined;
+        for (;;) {
+            const page = await listPendingChanges(accountId, after);
+            if (!page.length) return transferred;
+            const eligible = new Set<string>();
+            for (const id of new Set(page.map(row => row.key.accountId))) {
+                const account = await getAccount(id);
+                if (account && account.providerAccountId !== DEFAULT_ACCOUNT_KEY) eligible.add(id);
             }
-            if (candidates.length > 0) await enqueueCloudOutboxKeys(candidates, now());
-            await flushOutbox();
-        };
-        if (typeof navigator !== 'undefined' && navigator.locks?.request) {
-            await navigator.locks.request(CLOUD_SYNC_CROSS_CONTEXT_LOCK, { ifAvailable: true }, async lock => {
-                if (!lock) return;
-                await runReconcile();
-            });
-            return;
+            const keys = page.map(row => row.key).filter(key => eligible.has(key.accountId));
+            if (keys.length) {
+                if (!await enqueueCloudOutboxKeys(keys, now(), session)) return transferred;
+                transferred = true;
+            }
+            await acknowledgePendingChanges(page);
+            after = page[page.length - 1].key;
         }
-        await withVaultOperation(runReconcile);
+    };
+
+    // Never hold this short lock while waiting for the network lock. A commit during
+    // PUT must replace the outbox enqueueId before the older request completes.
+    const transferPending = (accountId?: string): Promise<boolean> => {
+        if (typeof navigator !== 'undefined' && navigator.locks?.request)
+            return navigator.locks.request('gemini_exporter_vault_handoff', () => transferPageLoop(accountId));
+        return transferPageLoop(accountId);
+    };
+
+    const reconcilePostToggleAccount = async (accountId: string): Promise<void> => {
+        if (!accountId || !(await getSettings()).cloudSyncEnabled) return;
+        if (await transferPending(accountId)) await withVaultOperation(() => flushOutbox());
     };
 
     const installAutoEnqueueListener = (): (() => void) => {
         const subscribe = applicationHost().subscribeCommittedKeys;
         if (!subscribe) return () => {};
         return subscribe(keys => {
-            if (restore.isRestoring() || keys.length === 0) return;
-            const task = (async () => {
-                const session = await getCloudSyncSession();
-                const settings = await getSettings();
-                if (!settings.cloudSyncEnabled || !session) return;
-                const eligible: ConversationKey[] = [];
-                for (const key of keys) {
-                    const [acc, index] = await Promise.all([getAccount(key.accountId), getIndex(key)]);
-                    if (acc && acc.providerAccountId !== DEFAULT_ACCOUNT_KEY && index) eligible.push(key);
-                }
-                if (eligible.length === 0) return;
-                await enqueueCloudOutboxKeys(eligible, now(), session);
-                await withVaultOperation(() => flushOutbox());
-            })().catch(error => {
-                console.warn('[CloudSync] Auto-enqueue or background flush failed:', error);
-            });
-            trackBackground(task);
+            for (const id of new Set(keys.map(key => key.accountId))) {
+                trackBackground(reconcilePostToggleAccount(id).catch(error => {
+                    console.warn('[CloudSync] Auto-enqueue or background flush failed:', error);
+                }));
+            }
         });
     };
 
     return {
+        transferPending,
         flushOutbox,
         enqueueUnsyncedLocalConversations,
         reconcilePostToggleAccount,

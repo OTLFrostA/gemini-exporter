@@ -3,17 +3,19 @@ import type { ConversationKey } from '../l2/conversationKey.js';
 import type { DomainConversationIndex } from '../l2/conversationIndex.js';
 import type { DomainConversationDetail } from '../l2/conversationDetail.js';
 import type { DetailIngestResult } from '../l2/contracts/ingestionTypes.js';
-import { inStore, inStores, readOne } from './idb.js';
+import type { WriteOrigin } from '../l2/storagePort.js';
+import { inStore, inStores, readOne, type PendingChange } from './idb.js';
 
 export const conversationAddress = (key: ConversationKey): [string, string] => [key.accountId, key.conversationId];
 
 /** L2 has already verified the source event; Storage atomically removes only this key. */
 export function deleteStoredConversation(key: ConversationKey): Promise<void> {
-    return inStores<void>(['indexes', 'details', 'exportRecords'], 'readwrite', (tx, done) => {
+    return inStores<void>(['indexes', 'details', 'exportRecords', 'pendingChanges'], 'readwrite', (tx, done) => {
         const address = conversationAddress(key);
         tx.objectStore('indexes').delete(address);
         tx.objectStore('details').delete(address);
         tx.objectStore('exportRecords').delete(address);
+        tx.objectStore('pendingChanges').delete(address);
         done(undefined);
     });
 }
@@ -57,11 +59,12 @@ export function getConversationSnapshot(
 
 /** L2 supplies all decisions; both reads and writes stay inside one native IDB transaction. */
 export function updateIndexesAtomically(keys: readonly ConversationKey[],
-    decide: (old: readonly (DomainConversationIndex | null)[]) => readonly DomainConversationIndex[]): Promise<void> {
+    decide: (old: readonly (DomainConversationIndex | null)[]) => readonly DomainConversationIndex[],
+    origin: WriteOrigin = 'local'): Promise<void> {
     const addresses = keys.map(key => JSON.stringify(conversationAddress(key)));
     const allowed = new Set(addresses);
     if (allowed.size !== keys.length) return Promise.reject(new TypeError('Duplicate Index admission key'));
-    return inStores<void>(['indexes'], 'readwrite', (tx, done, fail) => {
+    return inStores<void>(['indexes', 'pendingChanges'], 'readwrite', (tx, done, fail) => {
         const store = tx.objectStore('indexes');
         if (keys.length === 0) {
             try {
@@ -86,6 +89,7 @@ export function updateIndexesAtomically(keys: readonly ConversationKey[],
                         if (written.has(address)) throw new TypeError('Duplicate Index decision key');
                         written.add(address);
                         store.put(row);
+                        if (origin === 'local') tx.objectStore('pendingChanges').put({ key: row.key, revision: crypto.randomUUID() });
                     }
                     done(undefined);
                 } catch (error) { fail(error); }
@@ -97,8 +101,9 @@ export function updateIndexesAtomically(keys: readonly ConversationKey[],
 /** The Index get-or-create and Detail selection commit atomically across both stores. */
 export function updateConversationAtomically<R extends DetailIngestResult | void = DetailIngestResult>(key: ConversationKey,
     decide: (oldIndex: DomainConversationIndex | null, oldDetail: DomainConversationDetail | null) =>
-        { index?: DomainConversationIndex; detail?: DomainConversationDetail; result: R }): Promise<R> {
-    return inStores<R>(['indexes', 'details'], 'readwrite', (tx, done, fail) => {
+        { index?: DomainConversationIndex; detail?: DomainConversationDetail; result: R },
+    origin: WriteOrigin = 'local'): Promise<R> {
+    return inStores<R>(['indexes', 'details', 'pendingChanges'], 'readwrite', (tx, done, fail) => {
         const indexes = tx.objectStore('indexes'), details = tx.objectStore('details');
         let oldIndex: DomainConversationIndex | null = null, oldDetail: DomainConversationDetail | null = null;
         let remaining = 2;
@@ -114,6 +119,8 @@ export function updateConversationAtomically<R extends DetailIngestResult | void
                     throw new TypeError('Detail requires a matching Index');
                 if (accepted.index) indexes.put(accepted.index);
                 if (accepted.detail) details.put(accepted.detail);
+                if (origin === 'local' && (accepted.index || accepted.detail))
+                    tx.objectStore('pendingChanges').put({ key, revision: crypto.randomUUID() });
                 done(accepted.result);
             } catch (error) { fail(error); }
         };
@@ -135,9 +142,10 @@ export interface ConversationAtomicBatchItem {
 /** Admit a slice of conversations inside one native IDB readwrite transaction while preserving sequential same-key semantics. */
 export function updateConversationsAtomically(
     items: readonly ConversationAtomicBatchItem[],
+    origin: WriteOrigin = 'local',
 ): Promise<DetailIngestResult[]> {
     if (items.length === 0) return Promise.resolve([]);
-    return inStores<DetailIngestResult[]>(['indexes', 'details'], 'readwrite', (tx, done, fail) => {
+    return inStores<DetailIngestResult[]>(['indexes', 'details', 'pendingChanges'], 'readwrite', (tx, done, fail) => {
         const indexes = tx.objectStore('indexes');
         const details = tx.objectStore('details');
         const uniqueKeys = new Map<string, ConversationKey>();
@@ -179,6 +187,12 @@ export function updateConversationsAtomically(
                 }
                 for (const row of dirtyIndexes.values()) indexes.put(row);
                 for (const row of dirtyDetails.values()) details.put(row);
+                if (origin === 'local') {
+                    const pending = tx.objectStore('pendingChanges');
+                    for (const [id, key] of uniqueKeys) {
+                        if (dirtyIndexes.has(id) || dirtyDetails.has(id)) pending.put({ key, revision: crypto.randomUUID() });
+                    }
+                }
                 done(results);
             } catch (error) { fail(error); }
         };
@@ -188,6 +202,31 @@ export function updateConversationsAtomically(
             indexRequest.onsuccess = () => { currentIndexes.set(id, indexRequest.result ?? null); decideAndWriteAll(); };
             const detailRequest = details.get(addr);
             detailRequest.onsuccess = () => { currentDetails.set(id, detailRequest.result ?? null); decideAndWriteAll(); };
+        }
+    });
+}
+
+/** A bounded page of local changes. A newer write replaces the revision for the same key. */
+export function listPendingChanges(accountId?: string, after?: ConversationKey): Promise<PendingChange[]> {
+    return inStore('pendingChanges', 'readonly', (store, done) => {
+        const lower = after && conversationAddress(after);
+        const range = accountId
+            ? IDBKeyRange.bound(lower ?? [accountId], [accountId, []], Boolean(lower))
+            : lower && IDBKeyRange.lowerBound(lower, true);
+        const request = store.getAll(range, 250);
+        request.onsuccess = () => done(request.result);
+    });
+}
+
+/** Only acknowledge the revision durably handed off to the Vault outbox. */
+export function acknowledgePendingChanges(changes: readonly PendingChange[]): Promise<void> {
+    return inStore('pendingChanges', 'readwrite', store => {
+        for (const { key, revision } of changes) {
+            const address = conversationAddress(key);
+            const request = store.get(address);
+            request.onsuccess = () => {
+                if (request.result?.revision === revision) store.delete(address);
+            };
         }
     });
 }

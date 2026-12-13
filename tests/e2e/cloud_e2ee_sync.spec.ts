@@ -748,3 +748,21 @@ test('Vault UI handles pre-generated wrong browser key gracefully: pauses sync w
     await expect(page.locator('#cloudKeyMismatchBox')).toBeHidden();
     await expect(page.locator('#cloudModalFeedback')).toContainText('Saved 2');
 });
+
+test('an unfocused Options tab refreshes on another extension tab commit without a focus event', async ({ context, extensionId }) => {
+    await seedRegistryAccounts(context);
+    const reader = await openBaseOptions(context, extensionId);
+    const writer = await openBaseOptions(context, extensionId);
+    await reader.evaluate(() => {
+        window.addEventListener('focus', () => document.body.dataset.refocused = 'yes');
+    });
+    await writer.evaluate(async id => {
+        const api = Reflect.get(globalThis, 'uiFixture');
+        await api.ingestIndexes(id, [{
+            conversationId: 'two_options', fields: { title: 'From the second workbench', titleSource: 'provider', updatedAt: 100 },
+        }]);
+        await chrome.runtime.sendMessage({ action: 'domainChanged', accountId: id }).catch(() => {});
+    }, accountId);
+    await expect(reader.locator('#list')).toContainText('From the second workbench');
+    expect(await reader.locator('body').getAttribute('data-refocused')).toBeNull();
+});

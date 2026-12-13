@@ -1,3 +1,4 @@
+import type { ConversationKey } from '../l2/conversationKey.js';
 import type { Account } from '../l2/accountRegistry.js';
 import type { DomainConversationIndex } from '../l2/conversationIndex.js';
 import type { DomainConversationDetail } from '../l2/conversationDetail.js';
@@ -6,12 +7,18 @@ import type { DetailIngestResult } from '../l2/contracts/ingestionTypes.js';
 import type { ExportRecord } from '../l2/exportRecord.js';
 
 const DATABASE_NAME = 'gemini_exporter_v2';
-const DATABASE_VERSION = 3;
+const DATABASE_VERSION = 4;
 
 interface CoverageRow { accountId: string; streamId: string; value: StreamCoverage }
 interface ExportRow { accountId: string; conversationId: string; value: ExportRecord }
 
+export interface PendingChange {
+    readonly key: ConversationKey;
+    readonly revision: string;
+}
+
 interface StoreValueMap {
+    pendingChanges: PendingChange;
     accounts: Account;
     indexes: DomainConversationIndex;
     details: DomainConversationDetail;
@@ -46,7 +53,7 @@ declare global {
     }
 }
 
-type StoreQueryResult = void | boolean | string | Account | Account[] | DomainConversationIndex | DomainConversationIndex[]
+type StoreQueryResult = PendingChange[] | void | boolean | string | Account | Account[] | DomainConversationIndex | DomainConversationIndex[]
     | DomainConversationDetail | CoverageRow | ExportRow | Record<string, ExportRecord>
     | FileSystemDirectoryHandle | DetailIngestResult | DetailIngestResult[]
     | { index: DomainConversationIndex | null; detail: DomainConversationDetail | null } | null;
@@ -132,11 +139,12 @@ function openDatabaseOnFactory(factory: IDBFactory, onEvict?: () => void): Promi
             : factory.open(DATABASE_NAME, DATABASE_VERSION);
         request.onupgradeneeded = event => {
             const db = request.result;
+            db.createObjectStore('pendingChanges', { keyPath: ['key.accountId', 'key.conversationId'] });
             if (event.oldVersion !== 0) {
                 const tx = request.transaction;
                 if (tx && event.oldVersion === 1) {
                     revokeUnverifiedGeminiCompleteness(tx, () => normalizeLegacySourceTimes(tx));
-                } else if (tx) normalizeLegacySourceTimes(tx);
+                } else if (tx && event.oldVersion === 2) normalizeLegacySourceTimes(tx);
                 return;
             }
             db.createObjectStore('accounts', { keyPath: 'id' })

@@ -452,7 +452,7 @@ function exportKeys(entryPoint: string): string[] {
 
 test__s7('batch Storage exposes exactly the three agreed passive IO functions', () => {
     assert.deepEqual(exportKeys('src/l3a/batchStorageService.ts'), [
-        'getConversationSnapshot', 'updateConversationsAtomically', 'putExportRecords',
+        'getConversationSnapshot', 'updateConversationsAtomically', 'putExportRecords', 'listPendingChanges', 'acknowledgePendingChanges',
     ].sort());
     assert.equal(batch.getConversationSnapshot, conversations.getConversationSnapshot);
     assert.equal(batch.updateConversationsAtomically, conversations.updateConversationsAtomically);

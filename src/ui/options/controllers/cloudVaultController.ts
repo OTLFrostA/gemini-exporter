@@ -112,7 +112,7 @@ export function mountCloudVaultPanel(callbacks: {
             const snap = await defaultCloudSyncEngine.getStatusSnapshot();
             if (!mounted || externalBusy || internalBusy) return;
             if (!snap.enabled || !snap.connected || !snap.hasRecoveryKey || snap.folderPermissionRequired || snap.keyMismatch) return;
-            const outcome = await defaultCloudSyncEngine.syncNow();
+            const outcome = await defaultCloudSyncEngine.syncNow(undefined, 'automatic');
             if (!mounted) return;
             if (outcome.pull.changed > 0) {
                 await callbacks.onRestored();

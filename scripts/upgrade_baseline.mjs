@@ -62,11 +62,12 @@ export async function assertPersistedBaseline(before, after) {
   const facts = migrationFacts(before);
   assert.equal(after.local.gemini_exporter_v2_initialized, true, 'Migration completion marker missing');
   const db = after.databases?.gemini_exporter_v2;
-  assert.equal(db?.version, 3, 'L3a physical schema version');
-  assert.deepEqual(Object.keys(db.stores).sort(), ['accounts', 'indexes', 'details', 'coverage', 'exportRecords', 'directoryHandles'].sort(), 'L3a six stores');
+  assert.equal(db?.version, 4, 'L3a physical schema version');
+  assert.deepEqual(Object.keys(db.stores).sort(), ['accounts', 'indexes', 'details', 'coverage', 'exportRecords', 'directoryHandles', 'pendingChanges'].sort(), 'L3a seven stores');
   for (const name of ['accounts', 'indexes', 'exportRecords', 'directoryHandles'])
     assert.deepEqual(sorted(db.stores[name]), sorted(facts[name]), `Migrated ${name} lost or changed`);
   if (db.keys?.directoryHandles) assert.deepEqual(db.keys.directoryHandles, facts.directoryHandles.length ? ['default'] : [], 'Directory singleton key');
+  assert.deepEqual(db.stores.pendingChanges, [], 'Migration must not queue old records');
   assert.deepEqual(db.stores.details, [], 'Migration must not import old bodies');
   assert.deepEqual(db.stores.coverage, [], 'Migration must not import old Coverage');
   assert.deepEqual(after.local.gemini_exporter_v2_settings, facts.settings, 'Mapped Settings mismatch');

@@ -5,6 +5,7 @@ from scripts.framework.v2_probe import install_probe
 
 KEY_PATHS = {
     'accounts': 'id', 'indexes': ['key.accountId', 'key.conversationId'],
+    'pendingChanges': ['key.accountId', 'key.conversationId'],
     'details': ['key.accountId', 'key.conversationId'],
     'coverage': ['accountId', 'streamId'],
     'exportRecords': ['accountId', 'conversationId'], 'directoryHandles': None,
@@ -13,9 +14,9 @@ KEY_PATHS = {
 
 def assert_l3_contracts(evidence, expected_ids):
     layout = evidence['layout']
-    assert layout['name'] == 'gemini_exporter_v2' and layout['version'] == 3, 'L3a database identity'
+    assert layout['name'] == 'gemini_exporter_v2' and layout['version'] == 4, 'L3a database identity'
     stores = layout['stores']
-    assert sorted(row['name'] for row in stores) == sorted(KEY_PATHS), 'L3a must have exactly six stores'
+    assert sorted(row['name'] for row in stores) == sorted(KEY_PATHS), 'L3a must have exactly seven stores'
     for row in stores:
         assert row['keyPath'] == KEY_PATHS[row['name']] and row['autoIncrement'] is False, 'L3a key path'
         expected = [{'name': 'providerIdentity', 'keyPath': ['providerId', 'providerAccountId'],

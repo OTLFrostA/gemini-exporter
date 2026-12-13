@@ -19,6 +19,7 @@ export interface CloudSyncSessionState {
     readonly pulledSeq: number;
     readonly generation?: number;
     readonly enabledSinceAt?: number;
+    readonly lastFullScanAt?: number;
 }
 
 export interface CloudOutboxEntry {
@@ -191,6 +192,8 @@ function parseSessionState(raw: unknown): CloudSyncSessionState | null {
         ...(typeof raw.folderName === 'string' && raw.folderName ? { folderName: raw.folderName } : {}),
         ...(sealedCredentials ? { sealedCredentials } : {}),
         ...(raw.keyMismatch === true ? { keyMismatch: true } : {}),
+        ...(typeof raw.lastFullScanAt === 'number' && Number.isSafeInteger(raw.lastFullScanAt)
+            ? { lastFullScanAt: raw.lastFullScanAt } : {}),
         ...(typeof raw.enabledSinceAt === 'number' && Number.isSafeInteger(raw.enabledSinceAt)
             ? { enabledSinceAt: raw.enabledSinceAt }
             : {}),
@@ -290,8 +293,8 @@ export function enqueueCloudOutboxKeys(
     keys: readonly ConversationKey[],
     nowMs = Date.now(),
     expectedSession?: Pick<CloudSyncSessionState, 'backend' | 'ownerSubject' | 'serverUrl' | 'generation'>,
-): Promise<void> {
-    if (keys.length === 0) return Promise.resolve();
+): Promise<boolean> {
+    if (keys.length === 0) return Promise.resolve(true);
     const dedup = new Map<string, ConversationKey>();
     for (const key of keys) {
         dedup.set(JSON.stringify([key.accountId, key.conversationId]), key);
@@ -314,7 +317,7 @@ export function enqueueCloudOutboxKeys(
                         nextRetryAt: 0,
                     };
                     store.put(next);
-                    if (--remaining === 0) done(undefined);
+                    if (--remaining === 0) done(true);
                 };
             }
         };
@@ -325,12 +328,12 @@ export function enqueueCloudOutboxKeys(
         const request = tx.objectStore('session').get('active');
         request.onsuccess = () => {
             const current = parseSessionState(request.result);
-            if (current?.backend === expectedSession.backend && current.ownerSubject === expectedSession.ownerSubject
+            if (current?.backend === expectedSession.backend && !current.keyMismatch && current.ownerSubject === expectedSession.ownerSubject
                 && current.serverUrl === expectedSession.serverUrl
                 && (current.generation ?? 0) === (expectedSession.generation ?? 0)) {
                 enqueue();
             } else {
-                done(undefined);
+                done(false);
             }
         };
     });

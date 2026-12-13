@@ -26,7 +26,7 @@ import { EXPORT_FORMATS, observeSettings, useSettings, text, errorText, labelPag
 import { createOptimisticThemeToggle } from '../shared/themeToggle.js';
 import { readSettings } from '../shared/readSettings.js';
 
-installDomainStorage();
+installDomainStorage('popup');
 installApplicationHost();
 installProviderHost();
 installGlobalErrorDiagnosticCapture('popup');

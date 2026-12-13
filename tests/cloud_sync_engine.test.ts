@@ -1,3 +1,6 @@
+import { installDomainStorage } from '../src/runtime/api/domainStorage.js';
+import { acknowledgePendingChanges, listPendingChanges } from '../src/l3a/batchStorageService.js';
+import { clearStoredAccountScanRecords, deleteStoredConversation } from '../src/l3a/storageService.js';
 import { applicationHost } from '../src/application/host.js';
 import { type PortableCloudConversation } from "../src/l2/cloudPayload.js";
 import { CLOUD_CONVERSATION_SCHEMA } from "../src/l2/cloudPayload.js";
@@ -8,7 +11,7 @@ import { createCloudVaultClient } from "../src/application/vault/transport/vault
 import { normalizeCloudServerUrl } from "../src/application/vault/transport/vaultClient.js";
 import { createCloudSyncEngine } from "../src/application/vault/cloudSyncEngine.js";
 import { getSettings, updateSettings } from "../src/application/settings/index.js";
-import { ingestDetail } from "../src/l2/ingestion.js";
+import { ingestDetail, ingestDetailsBatch } from "../src/l2/ingestion.js";
 import { ingestIndexes } from "../src/l2/ingestion.js";
 import { readConversation } from "../src/l2/readConversation.js";
 import { getOrCreateAccount } from "../src/runtime/api/accountRegistry.js";
@@ -38,7 +41,7 @@ import { encodePortableCloudConversation } from "../src/l2/cloudPayload.js";
 import { listAccounts } from "../src/l3a/storageService.js";
 import { openCloudConversation } from "../src/application/vault/cloudArchiveCodec.js";
 import { portableVaultSubject } from "../src/application/vault/cloudArchiveCodec.js";
-import { createVaultRestore, restoreCloudConversationsToLocal } from "../src/application/vault/cloudArchiveCodec.js";
+import { restoreCloudConversationsToLocal } from "../src/application/vault/cloudArchiveCodec.js";
 import { sealCloudConversation } from "../src/application/vault/cloudArchiveCodec.js";
 import { runExport } from "../src/application/export/runExport.js";
 import { __getZipConstructor } from "../src/l4/packaging/writers/zipWriter.js";
@@ -1601,25 +1604,159 @@ test("index-only cloud restore counts partial updates and equal facts while reje
 });
 });
 
-test('restore suppression is engine-local, overlaps safely and clears on rejection', async t => {
+test('local writes survive overlapping Vault restore and stale acknowledgements', async t => {
     const env = indexStorage();
     try {
         await env.ready;
-        const restore = createVaultRestore();
-        let rejectRead: (reason: Error) => void = () => assert.fail('expected account lookup');
-        const lookup = t.mock.method(applicationHost(), 'getOrCreateAccount', () =>
-            new Promise<never>((_, reject) => { rejectRead = reject; }));
-        const pending = restore.apply([{
+        const account = await getOrCreateAccount('gemini', 'overlap');
+        const host = applicationHost();
+        const original = host.getOrCreateAccount;
+        let release = () => {};
+        const gate = new Promise<void>(resolve => { release = resolve; });
+        t.mock.method(host, 'getOrCreateAccount', async (...args: Parameters<typeof original>) => {
+            await gate;
+            return original(...args);
+        });
+        const restoring = restoreCloudConversationsToLocal(['remote', 'local'].map(conversationId => ({
             schema: CLOUD_CONVERSATION_SCHEMA, version: 1,
-            account: { providerId: 'gemini', providerAccountId: 'restore-overlap' },
-            conversationId: 'test', index: { updatedAt: 100 },
-        }]);
-        assert.equal(lookup.mock.callCount(), 1);
-        assert.equal(createVaultRestore().isRestoring(), false);
-        await restore.apply([]);
-        assert.equal(restore.isRestoring(), true);
-        rejectRead(new Error('lookup failed'));
-        await assert.rejects(pending, /lookup failed/);
-        assert.equal(restore.isRestoring(), false);
+            account: { providerId: account.providerId, providerAccountId: account.providerAccountId },
+            conversationId, index: { updatedAt: 300 },
+        })));
+        const write = (updatedAt: number) => ingestIndexes(account.id, [{ conversationId: 'local', fields: { updatedAt } }]);
+        await write(100);
+        const first = await listPendingChanges();
+        assert.equal(first.length, 1);
+        await write(100);
+        assert.deepEqual(await listPendingChanges(), first);
+        await write(200);
+        const latest = await listPendingChanges();
+        assert.notEqual(latest[0].revision, first[0].revision);
+        release();
+        await restoring;
+        await acknowledgePendingChanges(first);
+        assert.deepEqual(await listPendingChanges(), latest);
+        await deleteStoredConversation(latest[0].key);
+        assert.deepEqual(await listPendingChanges(), []);
+        await write(400);
+        await clearStoredAccountScanRecords(account.id);
+        assert.deepEqual(await listPendingChanges(), []);
+    } finally { env.restore(); }
+});
+
+test('worker restart recovers commits without a listener and daily reconciliation backs up incremental sync', async () => {
+    const env = indexStorage();
+    try {
+        await env.ready;
+        let time = Date.now();
+        const backend = createMockCloudVaultHttp();
+        const client = createCloudVaultClient((url, init) => backend.handler(new Request(url, init)));
+        const create = () => createCloudSyncEngine({ client, now: () => time });
+        const engine = create();
+        await createVaultKeySetup(engine.activateVaultKeyring)(await prepareOneTimeVaultKey(), 'generated', null);
+        await engine.connectCloudVault("https://vault.gemini-exporter.test");
+        await engine.setAutoSyncEnabled(true);
+        await engine.waitForIdle();
+        const account = await getOrCreateAccount('gemini', 'popup-closed');
+        await ingestDetail(account.id, 'offline', {
+            savedAt: time, quality: { status: 'complete' }, assets: [],
+            messages: [{ role: 'user', content: [{ type: 'paragraph', children: [{ type: 'text', text: 'body' }] }] }],
+        }, { title: 'Offline', titleSource: 'provider', updatedAt: time });
+        assert.equal((await listPendingChanges()).length, 1);
+        const worker = create();
+        await worker.resumePendingOutbox();
+        assert.equal(backend.inspectRawBlobs().size, 1);
+        assert.deepEqual(await listPendingChanges(), []);
+        const firstScan = (await getCloudSyncSession())?.lastFullScanAt;
+        assert.equal(firstScan, time);
+        time += 1000;
+        await worker.syncNow(undefined, 'automatic');
+        assert.equal((await getCloudSyncSession())?.lastFullScanAt, firstScan);
+        await worker.syncNow();
+        assert.equal((await getCloudSyncSession())?.lastFullScanAt, time);
+        time += 86_400_001;
+        await worker.syncNow(undefined, 'automatic');
+        assert.equal((await getCloudSyncSession())?.lastFullScanAt, time);
+    } finally { env.restore(); }
+});
+
+test('a failed pending marker aborts the entire local write without a commit notification', async () => {
+    const env = indexStorage();
+    let notified = false;
+    const stop = applicationHost().subscribeCommittedKeys?.(() => { notified = true; });
+    try {
+        await env.ready;
+        const account = await getOrCreateAccount('gemini', 'journal-rollback');
+        env.fail('pendingChanges');
+        await assert.rejects(ingestDetail(account.id, 'rollback', {
+            savedAt: 100, quality: { status: 'complete' }, assets: [],
+            messages: [{ role: 'user', content: [{ type: 'paragraph', children: [{ type: 'text', text: 'test' }] }] }],
+        }, { updatedAt: 100 }), /write failed: pendingChanges/);
+        const key = { accountId: account.id, conversationId: 'rollback' };
+        assert.equal(await getIndex(key), null);
+        assert.equal(await getDetail(key), null);
+        assert.deepEqual(await listPendingChanges(), []);
+        assert.equal(notified, false);
+    } finally { stop?.(); env.restore(); }
+});
+
+test('Popup commits wake the background with account identity only and survive a failed outbox handoff', async t => {
+    const env = indexStorage();
+    try {
+        await env.ready;
+        const backend = createMockCloudVaultHttp();
+        const client = createCloudVaultClient((url, init) => backend.handler(new Request(url, init)));
+        const engine = createCloudSyncEngine({ client });
+        await createVaultKeySetup(engine.activateVaultKeyring)(await prepareOneTimeVaultKey(), 'generated', null);
+        await engine.connectCloudVault('https://vault.gemini-exporter.test');
+        await engine.setAutoSyncEnabled(true);
+        await engine.waitForIdle();
+        const account = await getOrCreateAccount('gemini', 'popup-handoff');
+        const messages: unknown[] = [];
+        t.mock.method(chrome.runtime, 'sendMessage', async (message: unknown) => { messages.push(message); });
+        installDomainStorage('popup');
+        await ingestIndexes(account.id, [{ conversationId: 'popup', fields: { title: 'Local only', titleSource: 'provider' } }]);
+        assert.deepEqual(messages, [{ action: 'domainChanged', accountId: account.id }]);
+        const before = await listPendingChanges();
+        assert.equal(before.length, 1);
+        env.fail('outbox');
+        await assert.rejects(engine.reconcilePostToggleAccount(account.id));
+        assert.deepEqual(await listPendingChanges(), before);
+        env.fail();
+        await engine.resumePendingOutbox();
+        assert.deepEqual(await listPendingChanges(), []);
+        assert.equal(backend.inspectRawBlobs().size, 1);
+    } finally { env.restore(); }
+});
+
+test('journal pages are account-scoped and batch restores never dirty local state', async () => {
+    const env = indexStorage();
+    try {
+        await env.ready;
+        const a = await getOrCreateAccount('gemini', 'page-a');
+        const b = await getOrCreateAccount('gemini', 'page-b');
+        const rows = Array.from({ length: 252 }, (_, index) => ({
+            conversationId: 'row-' + String(index).padStart(3, '0'), fields: { updatedAt: 100 },
+        }));
+        await ingestIndexes(a.id, rows);
+        await ingestIndexes(b.id, rows.slice(0, 1));
+        const first = await listPendingChanges(a.id);
+        assert.equal(first.length, 250);
+        const last = await listPendingChanges(a.id, first[249].key);
+        assert.deepEqual(last.map(change => change.key.conversationId), ['row-250', 'row-251']);
+        await clearStoredAccountScanRecords(a.id);
+        assert.equal((await listPendingChanges(b.id)).length, 1);
+        const entries = ['detail-a', 'detail-b'].map(conversationId => ({
+            conversationId, detail: {
+                savedAt: 100, quality: { status: 'complete' as const }, assets: [],
+                messages: [{ role: 'user' as const, content: [{ type: 'paragraph' as const, children: [{ type: 'text' as const, text: 'test' }] }] }],
+            },
+        }));
+        await restoreCloudConversationsToLocal(entries.map(entry => ({
+            ...entry, schema: CLOUD_CONVERSATION_SCHEMA, version: 1, index: { updatedAt: 100 },
+            account: { providerId: a.providerId, providerAccountId: a.providerAccountId },
+        })));
+        assert.deepEqual(await listPendingChanges(a.id), []);
+        await ingestDetailsBatch(a.id, entries.map(entry => ({ ...entry, indexFields: { updatedAt: 200 } })));
+        assert.deepEqual((await listPendingChanges(a.id)).map(row => row.key.conversationId), ['detail-a', 'detail-b']);
     } finally { env.restore(); }
 });
