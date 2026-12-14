@@ -264,7 +264,7 @@ test('Granted discovery registers the session workspace and the production scan 
         const [account] = await discoverChatGPTAccounts();
         assert.equal(account.providerId, 'chatgpt');
         assert.equal(account.providerAccountId, JSON.stringify(['user', 'workspace']));
-        assert.equal(ProviderRegistry.get('chatgpt')?.id, 'chatgpt');
+        assert.equal(typeof ProviderRegistry.get('chatgpt'), 'function');
         assert.deepEqual(await scanAll({ accountId: account.id }), {
             status: 'complete', pagesFetched: 1, conversationsFetched: 1, indexChanges: { added: 1, updated: 0 },
         });

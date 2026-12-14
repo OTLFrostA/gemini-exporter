@@ -382,8 +382,9 @@ test('provider registry accepts the thin neutral API without a Gemini companion'
     const provider: AIProvider = { id: 'other', name: 'Other', hostPatterns: [], matchesUrl: () => true,
         checkReadiness: async () => ({ ready: true }), listConversations: async () => 'source_end',
         fetchConversationDetail: async () => {}, acquireResource: async () => ({ bytes: Uint8Array.of(1) }) };
-    registry.register(provider);
-    assert.equal(registry.get('other'), provider);
+    const factory = () => provider;
+    registry.register('other', factory);
+    assert.equal(registry.get('other'), factory);
     assert.equal(await provider.listConversations({ accountId: 'uuid', streamId: 'recent' }), 'source_end');
 });
 test('Index normalization needs no Registry UUID and uses semantic title sources', () => {

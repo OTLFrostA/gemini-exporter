@@ -26,8 +26,22 @@ export function observeDomainChanges(listener: DomainChangeListener): () => void
     };
 }
 
+// Scans and imports already invalidate explicitly at page/slice boundaries.
+// Other commits (including detail refreshes) need a fallback in the same page.
+const pending = new Map<string, ReturnType<typeof setTimeout>>();
+export function flushDomainChanges(): void {
+    for (const id of pending.keys()) notifyDomainChanged(id);
+}
+
+export function scheduleDomainChanged(accountId: string): void {
+    if (pending.has(accountId)) return;
+    pending.set(accountId, setTimeout(() => notifyDomainChanged(accountId), 0));
+}
+
 /** Runtime invalidation only: UI rereads committed L3a facts; no Domain payload crosses this channel. */
 export function notifyDomainChanged(accountId: string): void {
+    clearTimeout(pending.get(accountId));
+    pending.delete(accountId);
     // runtime.sendMessage excludes the sending context, so local views also receive invalidation.
     for (const listener of listeners) deliver(listener, accountId);
     try {

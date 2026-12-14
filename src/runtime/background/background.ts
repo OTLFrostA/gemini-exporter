@@ -38,7 +38,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
     if (handleDiagnosticMessage(message, sender, respond)) return true;
     if (handleDomainIngestionMessage(message, sender, respond)) return true;
     if (handleAccountRegistryMessage(message, sender, respond)) return true;
-    handleCloudSyncMessage(message, sender);
+    if (handleCloudSyncMessage(message, sender, respond)) return true;
     if (!message || typeof message !== 'object' || !('action' in message)
         || !['ensureV2Ready', 'getLocalIndexCount', 'updateBadgePosition', 'runLiveSave', 'openOptions', 'openGeminiPage', 'reloadGeminiTab'].includes(String(message.action))) return false;
     void (async () => {

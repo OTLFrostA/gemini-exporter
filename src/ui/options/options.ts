@@ -1,6 +1,6 @@
 import { mountDriveDeliveryPanel } from './controllers/driveDeliveryPanel.js';
 import { installApplicationHost } from '../../runtime/api/applicationHost.js';
-import { installDomainStorage } from '../../runtime/api/domainStorage.js';
+import { installExtensionPageStorage } from '../../runtime/api/domainStorage.js';
 import { installProviderHost } from '../../runtime/api/providerHost.js';
 import { observeDomainChanges } from '../../runtime/api/domainChanges.js';
 import { ensureV2Ready } from '../../runtime/api/runtimeReady.js';
@@ -22,7 +22,6 @@ import { exportSummary } from '../shared/exportSummary.js';
 import { showRatingPromptIfEligible } from '../shared/ratingPrompt.js';
 import { readSettings } from '../shared/readSettings.js';
 import { errorText, observeSettings, text } from '../shared/settings.js';
-import { defaultCloudSyncEngine } from '../../application/vault/cloudSyncEngine.js';
 import { mountCloudVaultPanel, type CloudVaultControllerHandle } from './controllers/cloudVaultController.js';
 import { createDiagnosticLogController, type LogLevel } from './controllers/diagnosticLogController.js';
 import type { UIExportRequest } from './controllers/exportController.js';
@@ -40,7 +39,7 @@ import { renderList, unmountList } from './views/listView.js';
 import { mountTaskPanel } from './views/taskPanelView.js';
 import { renderWorkbench, resolveSourceMessage, resolveUiMessage } from './views/workbenchView.js';
 
-installDomainStorage();
+installExtensionPageStorage();
 installApplicationHost();
 installProviderHost();
 installGlobalErrorDiagnosticCapture('options');
@@ -637,7 +636,7 @@ async function initWorkbench(): Promise<void> {
                 while (pendingDomainAccounts.size) {
                     const accounts = [...pendingDomainAccounts]; pendingDomainAccounts.clear();
                     await refresh(accounts.includes(state.accountId ?? '') ? undefined : accounts[0]);
-                    for (const accountId of accounts) cloudPanel?.onDomainChanged(accountId);
+                    void cloudPanel?.refresh().catch(() => {});
                 }
             })().catch(e => statusError(e)).finally(() => {
                 domainRefreshing = false;
@@ -650,7 +649,6 @@ async function initWorkbench(): Promise<void> {
         scheduleDomainRefresh();
     });
 
-    let stopAutoEnqueue: (() => void) | undefined;
     let disposed = false;
     window.addEventListener('focus', onFocus);
     window.addEventListener('pagehide', () => {
@@ -659,7 +657,6 @@ async function initWorkbench(): Promise<void> {
         if (foreground.kind !== 'idle') foreground.controller.abort();
         scanRunner.stopScan();
         settingsControls?.dispose();
-        stopAutoEnqueue?.();
         cloudPanel?.unmount();
         taskPanel.unmount();
         unmountList();
@@ -675,7 +672,6 @@ async function initWorkbench(): Promise<void> {
     settings = await readSettings();
     if (disposed) return;
     if (settings.exportDelivery === 'googleDrive') drivePanel.restoreConnection();
-    stopAutoEnqueue = defaultCloudSyncEngine.installAutoEnqueueListener();
     cloudPanel = mountCloudVaultPanel({
         onStatus: (msg, level) => status(msg, level),
         onRestored: async () => { await refresh(); },

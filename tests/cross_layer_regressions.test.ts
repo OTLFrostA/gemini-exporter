@@ -2039,14 +2039,14 @@ test('P1-078 - duplicate registration of a DIFFERENT instance warns loudly', () 
     const origWarn = console.warn;
     console.warn = (...args: any[]) => { warnings.push(args.join(' ')); };
     try {
-        const first = fakeProvider('dup');
-        const second = fakeProvider('dup');
-        registry.register(first);
+        const first = () => fakeProvider('dup');
+        const second = () => fakeProvider('dup');
+        registry.register('dup', first);
         // Same instance re-registered: silent no-op, no warning.
-        registry.register(first);
+        registry.register('dup', first);
         assert.strictEqual(warnings.length, 0, 'same-instance re-register must stay silent');
         // Different instance, same id: warn + overwrite.
-        registry.register(second);
+        registry.register('dup', second);
         assert.strictEqual(warnings.length, 1, 'different-instance duplicate must warn');
         assert.ok(warnings[0].includes('"dup"'), 'warning names the colliding id');
         assert.strictEqual(registry.get('dup'), second);
@@ -2580,10 +2580,10 @@ function registerCustomProvider(overrides: Partial<Pick<AIProvider, 'fetchConver
         acquireResource: async () => { throw new Error('Resource unavailable'); },
         ...overrides,
     };
-    ProviderRegistry.register(provider);
+    ProviderRegistry.register('custom', () => provider);
     return () => {
         ProviderRegistry.unregister('custom');
-        if (previous) ProviderRegistry.register(previous);
+        if (previous) ProviderRegistry.register('custom', previous);
     };
 }
 
@@ -2884,7 +2884,6 @@ test__s22('records are written only after final Browser Download starts, not aft
 
 test__s22('v2 Sync reports real incomplete/aborted/error outcomes instead of a 100% success broadcast', async () => {
     const previous = ProviderRegistry.get('gemini');
-    assert.ok(previous, 'the Gemini provider must be registered');
     let mode: ListEnd | 'abort' | 'failure' = 'source_end';
     const mock: AIProvider = {
         id: 'gemini',
@@ -2901,7 +2900,7 @@ test__s22('v2 Sync reports real incomplete/aborted/error outcomes instead of a 1
             return mode;
         },
     };
-    ProviderRegistry.register(mock);
+    ProviderRegistry.register('gemini', () => mock);
     try {
         const cases: Array<{ end: ListEnd | 'abort' | 'failure'; status: string; reason?: string }> = [
             { end: 'provider_limit', status: 'partial_limit', reason: 'provider_limit' },
@@ -2923,7 +2922,8 @@ test__s22('v2 Sync reports real incomplete/aborted/error outcomes instead of a 1
             assert.equal(result.conversationsFetched, 3);
         }
     } finally {
-        ProviderRegistry.register(previous);
+        ProviderRegistry.unregister('gemini');
+        if (previous) ProviderRegistry.register('gemini', previous);
     }
 });
 });

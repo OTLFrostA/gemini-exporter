@@ -291,7 +291,6 @@ stubModule('../../src/l1/resources/sourceResources.js', {
     },
 });
 stubModule('../../src/l1/factory/taskProvider.js', {
-    providerForScan: () => provider,
     createTaskProvider(_providerId: string, resources: SourceResourceContext): AIProvider {
         contexts.push(resources);
         state.sourceContext = resources;

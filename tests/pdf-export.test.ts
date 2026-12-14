@@ -623,10 +623,10 @@ function provider(t: TestContext, fetchDetail: AIProvider['fetchConversationDeta
         fetchConversationDetail: fetchDetail,
         acquireResource: async () => { throw new Error('Unexpected resource request'); },
     };
-    ProviderRegistry.register(fake);
+    ProviderRegistry.register(account.providerId, () => fake);
     t.after(() => {
         ProviderRegistry.unregister(account.providerId);
-        if (prior) ProviderRegistry.register(prior);
+        if (prior) ProviderRegistry.register(account.providerId, prior);
     });
 }
 async function pdfProjection(id: string) {
@@ -1277,10 +1277,10 @@ function mockProvider(fetchConversationDetail: AIProvider['fetchConversationDeta
         fetchConversationDetail,
         acquireResource: async () => { throw new Error('No assets needed'); },
     };
-    ProviderRegistry.register(provider);
+    ProviderRegistry.register('custom', () => provider);
     return () => {
         ProviderRegistry.unregister('custom');
-        if (previous) ProviderRegistry.register(previous);
+        if (previous) ProviderRegistry.register('custom', previous);
     };
 }
 function captureDownloads() {

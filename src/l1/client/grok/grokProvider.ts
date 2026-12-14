@@ -125,3 +125,5 @@ export class GrokProvider implements AIProvider {
         return this.resources ? this.resources.acquire(key, asset, signal, undefined, onDiagnostic, this.id) : acquireSourceResource(asset, signal, onDiagnostic, this.id);
     }
 }
+
+export const createGrokProvider = (resources: SourceResourceContext) => new GrokProvider({ resources });

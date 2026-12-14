@@ -336,3 +336,5 @@ export class ChatGPTProvider implements AIProvider {
         return this.resources ? this.resources.acquire(key, asset, signal, remote, onDiagnostic, this.id) : remote();
     }
 }
+
+export const createChatGPTProvider = (resources: SourceResourceContext) => new ChatGPTProvider({ resources });

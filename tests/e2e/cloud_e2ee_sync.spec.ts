@@ -470,7 +470,11 @@ test('Cloud Vault access code stays out of storage that Gemini content scripts c
     const afterConnect = await contentWorldStorage();
     expect(afterConnect).toContain('gemini_exporter_v2_settings');
     expect(afterConnect).not.toContain(SERVER_INVITE_CODE);
+    const automaticPull = context.waitForEvent('request', request =>
+        request.serviceWorker()?.url().startsWith(`chrome-extension://${extensionId}/`) === true
+        && new URL(request.url()).pathname === '/v2/vault/changes');
     await page.reload();
+    await automaticPull;
     await page.locator('#btnCloudVaultSetup').click();
     await expect(page.locator('#cloudAccessCodeInput')).toHaveValue('');
     expect(authCodes).toEqual([SERVER_INVITE_CODE]);

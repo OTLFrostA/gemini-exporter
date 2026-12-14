@@ -49,7 +49,8 @@ export function assertUiNodeIsolation(): void {
 /** Call once at the beginning of every Node UI-unit test file. */
 export function installUiV2Mocks(): void {
     stub('../../src/runtime/api/applicationHost.js', { installApplicationHost() {} });
-    stub('../../src/runtime/api/domainStorage.js', { installDomainStorage() {} });
+    stub('../../src/runtime/api/workbenchActivity.js', { observeWorkbenchActivity: () => () => {} });
+    stub('../../src/runtime/api/domainStorage.js', { installExtensionPageStorage() {} });
     stub('../../src/runtime/api/providerHost.js', { installProviderHost() {} });
     stub('../../src/application/export/runExport.js', { runExport: mockRunExport });
     stub('../../src/application/export/fonts.js', {
