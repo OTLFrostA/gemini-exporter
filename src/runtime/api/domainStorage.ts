@@ -1,3 +1,4 @@
+import { notifyDomainChanged } from './domainChanges.js';
 import type { ConversationKey } from '../../l2/conversationKey.js';
 import { provideDomainStorage } from '../../l2/storagePort.js';
 import {
@@ -35,7 +36,7 @@ function emitCommittedKeys(keys: readonly ConversationKey[]): void {
     }
 }
 
-export function installDomainStorage(): void {
+export function installDomainStorage(context?: 'popup'): void {
     provideDomainStorage({
         getAccount,
         admitAccountAtomically,
@@ -48,6 +49,8 @@ export function installDomainStorage(): void {
         updateCoverageAtomically,
         getSourceCooldown,
         extendSourceCooldown,
-        onCommittedKeys: emitCommittedKeys,
+        onCommittedKeys: context === 'popup' ? keys => {
+            for (const id of new Set(keys.map(key => key.accountId))) notifyDomainChanged(id);
+        } : emitCommittedKeys,
     });
 }

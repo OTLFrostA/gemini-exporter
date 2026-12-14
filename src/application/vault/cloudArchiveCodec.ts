@@ -164,6 +164,7 @@ export async function restoreCloudConversationsToLocal(
                         conversationId: entry.conversationId,
                         fields: entry.index,
                     })),
+                    undefined, 'vault-restore',
                 );
                 accepted += indexResult.accepted;
                 rejected += indexResult.rejected;
@@ -179,6 +180,7 @@ export async function restoreCloudConversationsToLocal(
                     slice[0].conversationId,
                     slice[0].detail,
                     slice[0].index,
+                    'vault-restore',
                 )]
                 : await ingestDetailsBatch(
                     localAccount.id,
@@ -187,6 +189,7 @@ export async function restoreCloudConversationsToLocal(
                         detail: entry.detail,
                         indexFields: entry.index,
                     })),
+                    'vault-restore',
                 );
             for (const outcome of outcomes) {
                 if (outcome.accepted) accepted++;
@@ -198,17 +201,4 @@ export async function restoreCloudConversationsToLocal(
     }
 
     return { accepted, changed, rejected, touchedAccountIds };
-}
-
-/** One per engine. Overlapping restores suppress feedback until the last restore settles. */
-export function createVaultRestore() {
-    let depth = 0;
-    return {
-        isRestoring: () => depth > 0,
-        async apply(items: readonly PortableCloudConversation[]): Promise<CloudRestoreSummary> {
-            depth++;
-            try { return await restoreCloudConversationsToLocal(items); }
-            finally { depth--; }
-        },
-    };
 }

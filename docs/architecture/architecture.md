@@ -66,7 +66,7 @@ All four supported platforms (`gemini`, `chatgpt`, `grok`, `claude`) share one d
 ## 4. Storage (`L3a`), Document AST (`L3b`), and 5-Format Export (`L4`)
 
 ### 4.1 Passive Storage (`L3a`)
-- `src/l3a/` implements typed passive IndexedDB persistence (`accounts`, `indexes`, `details`, `exportRecords`, `coverage`, plus the isolated Encrypted Vault store) and `FileSystemDirectoryHandle` storage.
+- `src/l3a/` implements typed passive IndexedDB persistence (`accounts`, `indexes`, `details`, `exportRecords`, `coverage`, `pendingChanges`, plus the isolated Encrypted Vault store) and `FileSystemDirectoryHandle` storage.
 - `L3a` never makes freshness decisions, never merges source payloads, and never reads or writes v1 migration markers.
 
 ### 4.2 Format-Neutral Document AST (`L3b`)
@@ -95,7 +95,8 @@ The optional Encrypted Vault is a self-contained Application workflow supporting
   - Server HTTP 413 (`CLOUD_RECORD_TOO_LARGE`) is classified identically to client-side size limits (`oversizedBytes`) without stalling outbox flushes or bricking cloud key rotation.
   - Failed retries are tracked by `retriedEnqueueIds` (`entry.enqueueId`) rather than breaking the loop or blocking same-conversation re-enqueues arriving during an active PUT.
 - **Bounded Pull (`vaultPullSync.ts`)**: Downloads and commits remote records in slices of 10 to bound peak decoded AST memory.
-- **Commit subscriptions**: The Worker and Options page each install their own listener. Options releases it on page teardown. Popup does not install one. Each engine tracks overlapping local restores and suppresses auto-enqueue until all settle, including rejection.
+- **Durable local commits**: Conversation DB v4 journals local changes by key and revision in the same transaction as Index and Detail. Vault restore writes carry their origin and never suppress unrelated writes. Popup wakes Background via an account-only invalidation. Options and Background also observe local commits. Workers replay outstanding changes at startup and on the five-minute recovery alarm while enabled.
+- **Handoff and verification**: A short Web Lock serializes handoffs separately from network requests. Acknowledge the exact revision only after the current Vault session accepts its durable outbox entry. Manual sync and enablement check all history. Automatic sync checks all history on the first run and after 24 hours, using pending changes in between. See [durable change tracking](durable-vault-changes.md).
 - **Cross-Context Locking**: Coordinates via `navigator.locks` (`withVaultOperation` wrapping multi-step operations such as `setIncludeDetail`), with an in-process Promise-chain fallback in `localFolderVaultClient.ts` when Web Locks are unavailable.
 
 ---
@@ -107,7 +108,7 @@ The optional Encrypted Vault is a self-contained Application workflow supporting
 - **Bounded Tab Probes**: `preparePlatformTab` and `providerHost` wrap `chrome.tabs.sendMessage({ action: 'getAccountContext' })` in a 3000ms timeout and validate replies via `readAccountContextReply`.
 
 ### 6.2 Zero-Payload Invalidation & Coalescing
-- `runtime/api/extensionSender.ts` checks extension identity and URL for invalidations. View observers exclude tab senders. Background Vault reconciliation also accepts tabs with an extension URL. Both routes reject web page origins.
+- `runtime/api/extensionSender.ts` checks extension identity and URL for invalidations. View observers and Background Vault reconciliation accept tabs only with an extension URL. Both routes reject web page origins.
 - Writers commit to `L3a` first and emit lightweight `notifyDomainChanged(accountId)` broadcasts (no conversation bodies or directory handles over IPC).
 - `batchAdmitImports.ts` avoids duplicate tail notifications when `total % sliceSize === 0`.
 - Options (`src/ui/options/options.ts`) coalesces incoming `domainChanged` events (16ms idle / 150ms while scanning or busy) and invokes `cloudPanel.onDomainChanged` inside the coalesced flush loop.

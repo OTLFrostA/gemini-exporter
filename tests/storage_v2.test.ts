@@ -63,7 +63,7 @@ beforeEach(async () => {
     await page.addScriptTag({ content: bundle });
 });
 
-test('storage v2 initializes exactly six stores and only the specified indexes', async () => {
+test('storage v2 initializes exactly seven stores and only the specified indexes', async () => {
     const result = await page.evaluate(async () => {
         await window.storage.listAccounts();
         const db = await new Promise<IDBDatabase>(resolve => {
@@ -78,13 +78,14 @@ test('storage v2 initializes exactly six stores and only the specified indexes',
         const version = db.version; db.close();
         return { version, layout, chromeKeys: Object.keys(window.settingsData) };
     });
-    assert.deepEqual(result, { version: 3, chromeKeys: [], layout: [
+    assert.deepEqual(result, { version: 4, chromeKeys: [], layout: [
         { name: 'accounts', keyPath: 'id', indexes: ['providerIdentity'] },
         { name: 'coverage', keyPath: ['accountId', 'streamId'], indexes: [] },
         { name: 'details', keyPath: ['key.accountId', 'key.conversationId'], indexes: [] },
         { name: 'directoryHandles', keyPath: null, indexes: [] },
         { name: 'exportRecords', keyPath: ['accountId', 'conversationId'], indexes: [] },
-        { name: 'indexes', keyPath: ['key.accountId', 'key.conversationId'], indexes: [] }
+        { name: 'indexes', keyPath: ['key.accountId', 'key.conversationId'], indexes: [] },
+        { name: 'pendingChanges', keyPath: ['key.accountId', 'key.conversationId'], indexes: [] }
     ] });
 });
 

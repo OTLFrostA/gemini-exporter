@@ -5,6 +5,8 @@ import type { DomainConversationDetail } from './conversationDetail.js';
 import type { StreamCoverage } from './streamCoverage.js';
 import type { DetailIngestResult } from './contracts/ingestionTypes.js';
 
+export type WriteOrigin = 'local' | 'vault-restore';
+
 export interface ConversationAtomicBatchItem {
     readonly key: ConversationKey;
     readonly decide: (
@@ -25,6 +27,7 @@ export interface DomainStoragePort {
     updateIndexesAtomically(
         keys: readonly ConversationKey[],
         decide: (old: readonly (DomainConversationIndex | null)[]) => readonly DomainConversationIndex[],
+        origin?: WriteOrigin,
     ): Promise<void>;
     updateConversationAtomically<R extends DetailIngestResult | void = DetailIngestResult>(
         key: ConversationKey,
@@ -32,8 +35,9 @@ export interface DomainStoragePort {
             oldIndex: DomainConversationIndex | null,
             oldDetail: DomainConversationDetail | null,
         ) => { index?: DomainConversationIndex; detail?: DomainConversationDetail; result: R },
+        origin?: WriteOrigin,
     ): Promise<R>;
-    updateConversationsAtomically(items: readonly ConversationAtomicBatchItem[]): Promise<DetailIngestResult[]>;
+    updateConversationsAtomically(items: readonly ConversationAtomicBatchItem[], origin?: WriteOrigin): Promise<DetailIngestResult[]>;
     deleteStoredConversation(key: ConversationKey): Promise<void>;
     getCoverage(accountId: Account['id'], streamId: string): Promise<StreamCoverage | null>;
     updateCoverageAtomically<R extends boolean | string | void = void>(

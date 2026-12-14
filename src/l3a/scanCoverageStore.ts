@@ -24,12 +24,13 @@ export function updateCoverageAtomically<R extends boolean | string | void = voi
 
 /** Explicit local reset: remove this account's conversations, coverage and export history atomically. */
 export function clearStoredAccountScanRecords(accountId: Account['id']): Promise<void> {
-    return inStores<void>(['indexes', 'details', 'coverage', 'exportRecords'], 'readwrite', (tx, done) => {
+    return inStores<void>(['indexes', 'details', 'coverage', 'exportRecords', 'pendingChanges'], 'readwrite', (tx, done) => {
         const range = IDBKeyRange.bound([accountId], [accountId, []]);
         tx.objectStore('indexes').delete(range);
         tx.objectStore('details').delete(range);
         tx.objectStore('coverage').delete(range);
         tx.objectStore('exportRecords').delete(range);
+        tx.objectStore('pendingChanges').delete(range);
         done(undefined);
     });
 }

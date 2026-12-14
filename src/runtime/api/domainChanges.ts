@@ -14,7 +14,7 @@ function deliver(listener: DomainChangeListener, accountId: string): void {
 export function observeDomainChanges(listener: DomainChangeListener): () => void {
     listeners.add(listener);
     const receive = (message: unknown, sender: chrome.runtime.MessageSender): void => {
-        if (!acceptsExtensionSender(sender, 'non-tab')
+        if (!acceptsExtensionSender(sender)
             || !message || typeof message !== 'object' || !('action' in message) || message.action !== 'domainChanged'
             || !('accountId' in message) || typeof message.accountId !== 'string') return;
         deliver(listener, message.accountId);

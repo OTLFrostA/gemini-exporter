@@ -11,10 +11,10 @@ Consumers outside L3a use only these three public entrypoints:
 
 Concrete store modules are internal implementations, not consumer entrypoints.
 
-The conversation IndexedDB (`gemini_exporter_v2`, version 3) holds six stores and only the
+The conversation IndexedDB (`gemini_exporter_v2`, version 4) holds seven stores and only the
 unique `accounts.providerIdentity` index. The frozen public surface has 26 functions,
 including the narrowly scoped atomic Account admission port for L2. Clearing scan
-records atomically deletes Index, Detail, Coverage and ExportRecord for the selected account.
+records atomically deletes Index, Detail, Coverage, ExportRecord and pendingChanges for the selected account.
 Export-history cleanup deletes only ExportRecords; both actions retain Account
 and directory handles. Raw partial Settings use one
 Chrome Storage key, and Patch uses an extension-origin Web Lock. Content scripts can
@@ -22,6 +22,11 @@ read that key. The Vault access code lives in the vault session. Writes resolve
 after physical transaction completion;
 missing values return null/empty collections and IO errors reject. No memory
 fallback, resource bytes or persistent task state is stored in the conversation DB.
+
+The v4 upgrade adds an empty `pendingChanges` store without rewriting existing conversations.
+Each changed local Index or Detail writes a key and random revision in the same transaction.
+Vault restores preserve pending revisions without creating new ones. After a durable outbox
+handoff, only matching revisions are acknowledged. See [the synchronization plan](../../docs/architecture/durable-vault-changes.md).
 
 The separate vault IndexedDB (`gemini_exporter_cloud_v2`) stores the vault session,
 outbox, sync receipts, non-extractable derived key handles and local vault folder

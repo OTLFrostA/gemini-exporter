@@ -1,8 +1,7 @@
-import { createVaultRestore } from './cloudArchiveCodec.js';
 import { OperationError } from '../../shared/errors/operationError.js';
 import { applicationHost } from '../host.js';
 import type { CloudVaultClient, VaultRecordClient } from './transport/vaultClient.js';
-import { getInitializedVaultKeyMetadata, countCloudOutbox, putCloudSyncSession } from '../../l3a/vaultStorageService.js';
+import { getCloudSyncSession, getInitializedVaultKeyMetadata, countCloudOutbox, putCloudSyncSession } from '../../l3a/vaultStorageService.js';
 import { getSettings, updateSettings } from '../settings/index.js';
 import { createVaultConnection } from './vaultConnection.js';
 import { createVaultKeyRotation } from './vaultKeyRotation.js';
@@ -16,6 +15,9 @@ import {
     type CloudPullResult,
     type CloudSyncEngine,
 } from './vaultShared.js';
+
+const RECOVERY_INTERVAL_MS = 5 * 60_000;
+const FULL_SCAN_INTERVAL_MS = 24 * 60 * 60_000;
 
 export type { CloudVaultBackendType, CloudSyncStatusSnapshot, CloudSyncEngine } from './vaultShared.js';
 
@@ -33,20 +35,16 @@ export function createCloudSyncEngine(deps: {
         void task.finally(() => { backgroundTasks.delete(task); });
     };
 
-    const restore = createVaultRestore();
-
     const connection = createVaultConnection({
         client: deps.client,
         localFolderClient: deps.localFolderClient,
         now,
     });
-    const pullSync = createVaultPullSync({ connection, restore, now });
+    const pullSync = createVaultPullSync({ connection, now });
     const pushSync = createVaultPushSync({
         connection,
-        restore,
         now,
         trackBackground,
-        isSyncNowActive: () => activeSyncNow !== null,
     });
     const keyRotation = createVaultKeyRotation({
         connection,
@@ -65,13 +63,28 @@ export function createCloudSyncEngine(deps: {
         }
     };
 
-    const syncNow = (signal?: AbortSignal): Promise<{ pull: CloudPullResult; push: CloudFlushResult }> => {
-        if (activeSyncNow) return activeSyncNow;
+    const scheduleRecovery = () => applicationHost().scheduleVaultRetry?.(now() + RECOVERY_INTERVAL_MS);
+    let automaticSync = false;
+    const syncNow = (signal?: AbortSignal, mode: 'manual' | 'automatic' = 'manual'): Promise<{ pull: CloudPullResult; push: CloudFlushResult }> => {
+        if (activeSyncNow) {
+            // A manual request must still perform a full check even during a silent pull.
+            if (mode === 'manual' && automaticSync) return activeSyncNow.then(() => syncNow(signal));
+            return activeSyncNow;
+        }
+        automaticSync = mode === 'automatic';
         const runSyncBody = async () => {
             const pull = await pullSync.pullChanges(signal);
             const settings = await getSettings();
             if (settings.cloudSyncEnabled) {
-                await pushSync.enqueueUnsyncedLocalConversations();
+                await pushSync.transferPending();
+                const session = await getCloudSyncSession();
+                const last = session?.lastFullScanAt;
+                const started = now();
+                if (mode === 'manual' || last === undefined || started < last || started - last >= FULL_SCAN_INTERVAL_MS) {
+                    await pushSync.enqueueUnsyncedLocalConversations();
+                    if (session && session.expiresAt > started)
+                        await putCloudSyncSession({ ...session, lastFullScanAt: started });
+                }
             }
             const push = await pushSync.flushOutbox(signal);
             return { pull, push };
@@ -98,6 +111,7 @@ export function createCloudSyncEngine(deps: {
                     }
                 }
                 await updateSettings({ cloudSyncEnabled: enabled });
+                if (enabled) await scheduleRecovery();
             });
             if (enabled) {
                 trackBackground(syncNow().then(() => undefined).catch(err => {
@@ -125,6 +139,8 @@ export function createCloudSyncEngine(deps: {
 
         resumePendingOutbox: () => withVaultOperation(async () => {
             if (!(await getSettings()).cloudSyncEnabled) return;
+            await scheduleRecovery();
+            await pushSync.transferPending();
             let { earliestRetryAt } = await countCloudOutbox();
             if (earliestRetryAt === undefined) return;
             if (earliestRetryAt <= now()) {

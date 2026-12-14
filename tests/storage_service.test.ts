@@ -1,3 +1,4 @@
+import { listPendingChanges } from '../src/l3a/batchStorageService.js';
 import { describe as __suiteDescribe } from 'node:test';
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -288,4 +289,24 @@ test('Node Storage fixture preserves native in-line and out-of-line key semantic
         IDBObjectStore.prototype.put = originalPut;
     }
 });
+});
+
+test('v3 upgrade preserves existing indexes and creates an empty pending journal', async () => {
+    const env = indexStorage();
+    try {
+        const key = fixtureKey('before-v4');
+        const old = { key, title: 'Preserved', titleSource: 'provider', updatedAt: 123 };
+        await new Promise<void>((resolve, reject) => {
+            const open = indexedDB.open('gemini_exporter_v2', 3);
+            open.onupgradeneeded = () => {
+                const db = open.result;
+                db.createObjectStore('indexes', { keyPath: ['key.accountId', 'key.conversationId'] }).put(old);
+                db.createObjectStore('details', { keyPath: ['key.accountId', 'key.conversationId'] });
+            };
+            open.onerror = () => reject(open.error);
+            open.onsuccess = () => { open.result.close(); resolve(); };
+        });
+        assert.deepEqual(await storage.getIndex(key), old);
+        assert.deepEqual(await listPendingChanges(), []);
+    } finally { env.restore(); }
 });

@@ -959,7 +959,7 @@ test('Detail IPC decoder rejection prevents L2 admission and view invalidation',
     assert.deepEqual(notifications, []);
 });
 
-test('domain invalidation and Vault retain distinct extension-tab policies', t => {
+test('domain invalidation and Vault accept only extension-origin tabs', t => {
     const previous = Object.getOwnPropertyDescriptor(globalThis, 'chrome');
     Object.defineProperty(globalThis, 'chrome', { configurable: true, writable: true, value: chromeBase() });
     t.after(() => {
@@ -968,13 +968,11 @@ test('domain invalidation and Vault retain distinct extension-tab policies', t =
     });
     const { acceptsExtensionSender } = load('src/runtime/api/extensionSender.ts', {});
     const page = { id: 'ext', url: 'chrome-extension://ext/src/ui/options/options.html' };
-    for (const policy of ['non-tab', 'allow-extension-tab']) {
-        assert.equal(acceptsExtensionSender(undefined, policy), false);
-        assert.equal(acceptsExtensionSender({ id: 'ext' }, policy), true);
-        assert.equal(acceptsExtensionSender(page, policy), true);
-        assert.equal(acceptsExtensionSender({ ...page, id: 'foreign' }, policy), false);
-        assert.equal(acceptsExtensionSender({ id: 'ext', tab: { id: 1 } }, policy), false);
-        assert.equal(acceptsExtensionSender(sender, policy), false);
-        assert.equal(acceptsExtensionSender({ ...page, tab: { id: 1 } }, policy), policy === 'allow-extension-tab');
-    }
+    assert.equal(acceptsExtensionSender(undefined), false);
+    assert.equal(acceptsExtensionSender({ id: 'ext' }), true);
+    assert.equal(acceptsExtensionSender(page), true);
+    assert.equal(acceptsExtensionSender({ ...page, id: 'foreign' }), false);
+    assert.equal(acceptsExtensionSender({ id: 'ext', tab: { id: 1 } }), false);
+    assert.equal(acceptsExtensionSender(sender), false);
+    assert.equal(acceptsExtensionSender({ ...page, tab: { id: 1 } }), true);
 });

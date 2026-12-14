@@ -6,7 +6,7 @@ import { acceptDetailFacts } from './runtimeValidation.js';
 import CoverageAdmission from './coverageAdmission.js';
 import type { PageObservationHead } from './pageObservation.js';
 import { restoreConversationIndex, type DomainConversationIndex, type ConversationIndex, mergeConversationIndex } from './conversationIndex.js';
-import { domainStorage } from './storagePort.js';
+import { domainStorage, type WriteOrigin } from './storagePort.js';
 import { conversationKey } from './conversationKey.js';
 import * as sameStoredFacts from './domainEquality.js';
 
@@ -47,7 +47,7 @@ function acceptsIndexFacts(
 }
 
 /** Duplicate source rows merge in input order; Storage reads their current values under one transaction. */
-async function mergeIndexes(indexes: readonly DomainConversationIndex[]): Promise<IndexAdmissionResult> {
+async function mergeIndexes(indexes: readonly DomainConversationIndex[], origin: WriteOrigin): Promise<IndexAdmissionResult> {
     const groups = new Map<string, DomainConversationIndex[]>();
     for (const index of indexes) {
         const key = JSON.stringify([index.key.accountId, index.key.conversationId]);
@@ -78,18 +78,18 @@ async function mergeIndexes(indexes: readonly DomainConversationIndex[]): Promis
         });
         committedKeys = changed.map(row => row.key);
         return changed;
-    });
-    emitCommittedKeys(committedKeys);
+    }, origin);
+    if (origin === 'local') emitCommittedKeys(committedKeys);
     return changes;
 }
 
 export async function ingestIndexes(accountId: Account['id'],
     items: ReadonlyArray<{ conversationId: ConversationKey['conversationId']; fields: Omit<ConversationIndex, 'key'> }>,
-    page?: PageObservationHead): Promise<IndexAdmissionResult> {
+    page?: PageObservationHead, origin: WriteOrigin = 'local'): Promise<IndexAdmissionResult> {
     const account = await readExistingAccount(accountId);
     if (!account) throw new TypeError('Index account does not exist');
     const indexes = items.map(item => restoreConversationIndex({ ...item.fields, key: { accountId, conversationId: item.conversationId } }));
-    const changes = await mergeIndexes(indexes);
+    const changes = await mergeIndexes(indexes, origin);
     if (page && account.providerAccountId !== DEFAULT_ACCOUNT_KEY) {
         const indexIds = new Set(indexes.map(index => index.key.conversationId));
         await CoverageAdmission.recordPageCoverage(accountId, {
@@ -133,7 +133,8 @@ export interface DetailBatchIngestEntry {
 }
 
 export async function ingestDetail(accountId: Account['id'], conversationId: ConversationKey['conversationId'],
-    detail: Omit<ConversationDetail, 'key'>, indexFields: Omit<ConversationIndex, 'key'> = {}): Promise<DetailIngestResult> {
+    detail: Omit<ConversationDetail, 'key'>, indexFields: Omit<ConversationIndex, 'key'> = {},
+    origin: WriteOrigin = 'local'): Promise<DetailIngestResult> {
     const account = await readExistingAccount(accountId);
     if (!account) throw new TypeError('Detail account does not exist');
     const key = { accountId, conversationId };
@@ -143,14 +144,15 @@ export async function ingestDetail(accountId: Account['id'], conversationId: Con
         const decided = baseDecision(oldIndex, oldDetail);
         wroteFacts = Boolean(decided.index || decided.detail);
         return decided;
-    });
-    if (wroteFacts) emitCommittedKeys([key]);
+    }, origin);
+    if (origin === 'local' && wroteFacts) emitCommittedKeys([key]);
     return outcome;
 }
 
 export async function ingestDetailsBatch(
     accountId: Account['id'],
     entries: readonly DetailBatchIngestEntry[],
+    origin: WriteOrigin = 'local',
 ): Promise<DetailIngestResult[]> {
     const account = await readExistingAccount(accountId);
     if (!account) throw new TypeError('Detail account does not exist');
@@ -168,8 +170,8 @@ export async function ingestDetailsBatch(
             },
         };
     });
-    const outcomes = await domainStorage().updateConversationsAtomically(prepared);
-    emitCommittedKeys([...committedKeys.values()]);
+    const outcomes = await domainStorage().updateConversationsAtomically(prepared, origin);
+    if (origin === 'local') emitCommittedKeys([...committedKeys.values()]);
     return outcomes;
 }
 

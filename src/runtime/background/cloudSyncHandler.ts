@@ -22,7 +22,7 @@ export function initCloudSyncBackground(): void {
 
 /** Trigger background outbox reconciliation when an extension context broadcasts `domainChanged`. */
 export function handleCloudSyncMessage(message: unknown, sender?: chrome.runtime.MessageSender): void {
-    if (!acceptsExtensionSender(sender, 'allow-extension-tab')) return;
+    if (!acceptsExtensionSender(sender)) return;
     if (!message || typeof message !== 'object' || !('action' in message)) {
         return;
     }
