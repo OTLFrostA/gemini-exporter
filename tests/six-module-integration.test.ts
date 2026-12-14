@@ -13,6 +13,7 @@ import type { DomainConversationDetail } from '../src/l2/conversationDetail.js';
 import { getOrCreateAccount } from '../src/l2/accountAdmission.js';
 import { readConversation } from '../src/l2/readConversation.js';
 import { ingestDetail, ingestIndexes } from '../src/l2/ingestion.js';
+import { runExport } from '../src/application/export/runExport.js';
 import { scanAll } from '../src/application/sync/scanController.js';
 import { clearLocalExportRecords, clearLocalScanRecords } from '../src/application/localCleanup.js';
 import { getSettings, updateSettings } from '../src/application/settings/index.js';
@@ -22,18 +23,7 @@ import { __setZipConstructor } from '../src/l4/packaging/writers/zipWriter.js';
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
 const account = fixtureAccount();
 const key = { accountId: account.id, conversationId: 'source_chat_123' };
-let client: GeminiProviderClient;
 const contexts: SourceResourceContext[] = [];
-// Inject only the network/route construction, retaining the real L1 provider and all downstream modules.
-const filename = require.resolve('../src/l1/factory/taskProvider.js');
-require.cache[filename] = { id: filename, filename, loaded: true, exports: {
-    providerForScan(id: string) { return ProviderRegistry.get(id); },
-    createTaskProvider(_id: string, resources: SourceResourceContext) {
-        contexts.push(resources);
-        return new GeminiProvider(client, async () => 'u0', resources);
-    }
-} } as NodeModule;
-const { runExport }: typeof import('../src/application/export/runExport.js') = require('../src/application/export/runExport.js');
 
 function environment() {
     const env = indexStorage({}, { seedAccounts: false });
@@ -69,8 +59,11 @@ test('six modules: real L1 admission, IDB reload, Application scan/export, ZIP b
         parsed.conversation.detail.assets = [{ id: 'diagram', kind: 'image', mediaType: 'image/png' }];
         parsed.conversation.detail.messages[0].content.push({ type: 'image', assetId: 'diagram' });
         parsed.acquisitionHints = { diagram: { dataBase64: png } };
-        client = { async getConversationList() { return sourceList('G_SOURCE_CHAT_01'); }, async getConversationDetail() { return parsed; } };
-        ProviderRegistry.register(new GeminiProvider(client, async () => 'u0'));
+        const client: GeminiProviderClient = { async getConversationList() { return sourceList('G_SOURCE_CHAT_01'); }, async getConversationDetail() { return parsed; } };
+        ProviderRegistry.register('gemini', resources => {
+            contexts.push(resources);
+            return new GeminiProvider(client, async () => 'u0', resources);
+        });
         assert.equal((await scanAll({ accountId: account.id })).status, 'complete');
         assert.equal(await storage.getDetail(key), null);
         assert.ok((await storage.getCoverage(account.id, 'recent'))?.range);
@@ -87,7 +80,9 @@ test('six modules: real L1 admission, IDB reload, Application scan/export, ZIP b
         const detail = await storage.getDetail(key), record = await storage.getExportRecord(key);
         assert.equal(record?.chatTime, detail?.savedAt);
         assert.ok(!JSON.stringify(detail).includes(png));
-        await assert.rejects(contexts[0].acquire(key, detail!.assets[0]), /released/);
+        assert.equal(contexts.length, 2);
+        assert.notEqual(contexts[0], contexts[1]);
+        for (const context of contexts) await assert.rejects(context.acquire(key, detail!.assets[0]), /released/);
         assert.equal((await readConversation(key))?.index.key.accountId, account.id);
         await clearLocalExportRecords(account.id);
         assert.ok(await storage.getDetail(key)); assert.equal(await storage.getExportRecord(key), null);

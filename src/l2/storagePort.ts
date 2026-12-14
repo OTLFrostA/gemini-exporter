@@ -5,7 +5,8 @@ import type { DomainConversationDetail } from './conversationDetail.js';
 import type { StreamCoverage } from './streamCoverage.js';
 import type { DetailIngestResult } from './contracts/ingestionTypes.js';
 
-export type WriteOrigin = 'local' | 'vault-restore';
+/** Replica writes already exist upstream and must not generate local changes. */
+export type WriteOrigin = 'local' | 'replica';
 
 export interface ConversationAtomicBatchItem {
     readonly key: ConversationKey;

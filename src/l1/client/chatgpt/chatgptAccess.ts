@@ -2,10 +2,10 @@ import type { DiscoveredAccountCandidate } from '../accountCandidate.js';
 import { readChatGPTSession } from './accountObservation.js';
 import { hasPlatformAccess } from '../platformAccess.js';
 import { ensureOptionalProviderRegistered } from '../optionalProviderRegistration.js';
-import { ChatGPTProvider } from './chatgptProvider.js';
+import { createChatGPTProvider } from './chatgptProvider.js';
 
 export function hasChatGPTAccess(): Promise<boolean> { return hasPlatformAccess('chatgpt'); }
-export function ensureChatGPTRegistered(): Promise<boolean> { return ensureOptionalProviderRegistered('chatgpt', () => new ChatGPTProvider()); }
+export function ensureChatGPTRegistered(): Promise<boolean> { return ensureOptionalProviderRegistered('chatgpt', createChatGPTProvider); }
 
 export async function discoverChatGPTCandidates(): Promise<DiscoveredAccountCandidate[]> {
     const response = await fetch('https://chatgpt.com/api/auth/session', { credentials: 'include' });

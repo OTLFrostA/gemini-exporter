@@ -154,4 +154,3 @@ export class GeminiProvider implements GeminiProviderContract {
         return this.resources ? this.resources.acquire(key, asset, signal, remote, onDiagnostic, this.id) : remote();
     }
 }
-export const defaultGeminiProvider = new GeminiProvider();

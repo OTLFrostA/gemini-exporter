@@ -1,6 +1,6 @@
 import { discoverChatGPTCandidates } from '../src/l1/client/chatgpt/chatgptAccess.js';
 import { claudeAccountCandidates } from '../src/l1/client/claude/organizations.js';
-import { createTaskProvider, providerForScan } from '../src/l1/factory/taskProvider.js';
+import { createTaskProvider } from '../src/l1/factory/taskProvider.js';
 import type { ChatGPTConversationNode } from '../src/l1/parsers/chatgpt/chatgptTypes.js';
 import { parseGeminiRequest } from '../src/l1/parsers/gemini/rpc/request.js';
 import { geminiListPage, geminiListPages, GEMINI_LIST_CAPTURE } from './fixtures/providers/geminiListCapture.js';
@@ -12,7 +12,7 @@ import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { indexStorage } from './helpers/indexStorage.js';
 import { ACCOUNT_UUID, OTHER_ACCOUNT_UUID, ACCOUNT_OBSERVATION } from './helpers/accountRuntime.js';
-import { GeminiProvider, defaultGeminiProvider } from '../src/l1/client/gemini/geminiProvider.js';
+import { GeminiProvider } from '../src/l1/client/gemini/geminiProvider.js';
 import type { GeminiProviderClient } from '../src/l1/client/gemini/geminiContracts.js';
 import type { CommittedListPage } from '../src/l1/client/aiProvider.js';
 import { parseList, type ListParseResult } from '../src/l1/parsers/gemini/rpc/parseList.js';
@@ -434,7 +434,7 @@ test('L1 providers without task injection never retain inline Detail resources',
     const p = new GeminiProvider({ ...client([]), getConversationDetail: async () => parsed }, async () => 'u0');
     for (let i = 0; i < 3; i++) await p.fetchConversationDetail(ACCOUNT_UUID, parsed.conversationId);
     await assert.rejects(p.acquireResource({ accountId: ACCOUNT_UUID, conversationId: parsed.conversationId }, asset), /locator/);
-    assert.equal(Reflect.get(defaultGeminiProvider, 'resources'), undefined);
+    assert.equal(Reflect.get(p, 'resources'), undefined);
     assert.equal(Reflect.get(new ChatGPTProvider(), 'resources'), undefined);
     const stored = await getDetail({ accountId: ACCOUNT_UUID, conversationId: parsed.conversationId });
     assert.ok(stored); assert.equal(stored.assets[0].id, asset.id);
@@ -483,13 +483,14 @@ test('Claude discovery decodes only verified chat organizations with a single-or
     assert.throws(() => claudeAccountCandidates(null), /organization response changed/);
 });
 
-test('scans reuse registered Gemini while detail tasks own fresh instances', () => {
+test('every task gets a fresh provider bound to its own resources', () => {
     const resources = createSourceResourceContext();
     try {
-        assert.equal(providerForScan('gemini', resources), defaultGeminiProvider);
-        const provider = createTaskProvider('gemini', resources);
-        assert.notEqual(provider, defaultGeminiProvider);
-        assert.notEqual(provider, createTaskProvider('gemini', resources));
+        for (const id of ['gemini', 'chatgpt', 'grok', 'claude']) {
+            const provider = createTaskProvider(id, resources);
+            assert.equal(Reflect.get(provider, 'resources'), resources);
+            assert.notEqual(provider, createTaskProvider(id, resources));
+        }
     } finally { resources.release(); }
 });
 

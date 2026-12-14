@@ -164,7 +164,7 @@ export async function restoreCloudConversationsToLocal(
                         conversationId: entry.conversationId,
                         fields: entry.index,
                     })),
-                    undefined, 'vault-restore',
+                    undefined, 'replica',
                 );
                 accepted += indexResult.accepted;
                 rejected += indexResult.rejected;
@@ -180,7 +180,7 @@ export async function restoreCloudConversationsToLocal(
                     slice[0].conversationId,
                     slice[0].detail,
                     slice[0].index,
-                    'vault-restore',
+                    'replica',
                 )]
                 : await ingestDetailsBatch(
                     localAccount.id,
@@ -189,7 +189,7 @@ export async function restoreCloudConversationsToLocal(
                         detail: entry.detail,
                         indexFields: entry.index,
                     })),
-                    'vault-restore',
+                    'replica',
                 );
             for (const outcome of outcomes) {
                 if (outcome.accepted) accepted++;

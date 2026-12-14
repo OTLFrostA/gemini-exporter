@@ -2,7 +2,7 @@ import { applicationHost } from '../host.js';
 import type { Diagnostic } from '../../shared/diagnostics/diagnostic.js';
 import { isSourcePlatform } from '../../shared/platformHosts.js';
 import { DEFAULT_ACCOUNT_KEY, isAccountId } from '../../l2/accountRegistry.js';
-import { providerForScan } from '../../l1/factory/taskProvider.js';
+import { createTaskProvider } from '../../l1/factory/taskProvider.js';
 import { createSourceResourceContext } from '../../l1/resources/sourceResources.js';
 import { ProviderListError, type ListFailureDiagnostics } from '../../l1/client/aiProvider.js';
 import CoverageAdmission, { type ScanHead } from '../../l2/coverageAdmission.js';
@@ -43,7 +43,7 @@ export async function scanAll(request: ScanRequest, options: {
             if (!account || !isSourcePlatform(account.providerId) || account.providerAccountId === DEFAULT_ACCOUNT_KEY) {
                 return result('error', 'Verified provider account unavailable');
             }
-            const provider = providerForScan(account.providerId, taskResources);
+            const provider = createTaskProvider(account.providerId, taskResources);
             const previous = await CoverageAdmission.getCoverage(accountId, 'recent');
             const baseline = previous ? structuredClone(previous) : null;
             let scanHead: ScanHead | undefined;

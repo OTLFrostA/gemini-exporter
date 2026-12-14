@@ -1772,10 +1772,10 @@ function replaceProvider(t: TestContext, fetchConversationDetail: AIProvider['fe
         fetchConversationDetail,
         acquireResource: async () => { throw new Error('No assets in this test'); },
     };
-    ProviderRegistry.register(provider);
+    ProviderRegistry.register('gemini', () => provider);
     t.after(() => {
         ProviderRegistry.unregister('gemini');
-        if (previous) ProviderRegistry.register(previous);
+        if (previous) ProviderRegistry.register('gemini', previous);
     });
 }
 
@@ -3735,7 +3735,7 @@ test('a missing companion resource leaves a readable main file and a partial rec
     const key = { accountId: account.id, conversationId: id };
     const priorProvider = ProviderRegistry.get('custom');
     let acquisitions = 0;
-    ProviderRegistry.register(makeTestExportProvider({
+    ProviderRegistry.register('custom', () => makeTestExportProvider({
         id: 'custom',
         async acquireResource(receivedKey, asset) {
             assert.deepEqual(receivedKey, key);
@@ -3746,7 +3746,7 @@ test('a missing companion resource leaves a readable main file and a partial rec
     }));
     t.after(() => {
         ProviderRegistry.unregister('custom');
-        if (priorProvider) ProviderRegistry.register(priorProvider);
+        if (priorProvider) ProviderRegistry.register('custom', priorProvider);
     });
     await ingestDetail(account.id, id, {
         savedAt: 100, quality: { status: 'complete' },

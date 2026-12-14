@@ -406,11 +406,15 @@ test('only the intended execution contexts install Vault listeners and request p
     const requests: string[] = [];
     for (const [owner, file] of sources) {
         const source = readFileSync(file, 'utf8');
+        if (owner.startsWith('ui/')) {
+            assert.doesNotMatch(source, /\.reconcilePostToggleAccount\(|\.syncNow\([^)]*['"]automatic['"]/, owner);
+        }
+        if (owner.startsWith('l2/')) assert.doesNotMatch(source, /vault/i, owner);
         if (!source.includes('installAutoEnqueueListener') && !source.includes('permissions')) continue;
         const code = tokens(source).map(token => token.literal ? '' : token.value).join(' ');
         if (/\. installAutoEnqueueListener \(/.test(code)) listeners.push(owner);
         if (/chrome \. permissions \. request \(/.test(code)) requests.push(owner);
     }
-    assert.deepEqual(listeners.sort(), ['runtime/background/cloudSyncHandler.ts', 'ui/options/options.ts']);
+    assert.deepEqual(listeners.sort(), ['runtime/background/cloudSyncHandler.ts']);
     assert.deepEqual(requests, ['runtime/capabilities/platformAuthorization.ts']);
 });

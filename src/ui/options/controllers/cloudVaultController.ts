@@ -1,3 +1,4 @@
+import { observeWorkbenchActivity } from '../../../runtime/api/workbenchActivity.js';
 import {
     defaultCloudSyncEngine,
     type CloudSyncStatusSnapshot,
@@ -31,7 +32,6 @@ function formatCloudTargetLabel(snap: CloudSyncStatusSnapshot | null): string {
 
 export interface CloudVaultControllerHandle {
     refresh(): Promise<void>;
-    onDomainChanged(accountId: string): void;
     setBusy(busy: boolean): void;
     unmount(): void;
 }
@@ -103,30 +103,6 @@ export function mountCloudVaultPanel(callbacks: {
         oneTimeDraftPanel.hidden = true;
     };
 
-
-    let silentSyncInFlight = false;
-    const silentAutoSync = async (): Promise<void> => {
-        if (!mounted || externalBusy || internalBusy || silentSyncInFlight) return;
-        silentSyncInFlight = true;
-        try {
-            const snap = await defaultCloudSyncEngine.getStatusSnapshot();
-            if (!mounted || externalBusy || internalBusy) return;
-            if (!snap.enabled || !snap.connected || !snap.hasRecoveryKey || snap.folderPermissionRequired || snap.keyMismatch) return;
-            const outcome = await defaultCloudSyncEngine.syncNow(undefined, 'automatic');
-            if (!mounted) return;
-            if (outcome.pull.changed > 0) {
-                await callbacks.onRestored();
-            }
-            if (mounted) await refresh();
-        } finally {
-            silentSyncInFlight = false;
-        }
-    };
-
-    const onOnline = (): void => { void silentAutoSync().catch(() => {}); };
-    const onWindowFocus = (): void => { void silentAutoSync().catch(() => {}); };
-    window.addEventListener('online', onOnline);
-    window.addEventListener('focus', onWindowFocus);
 
     const setModalFeedback = (msg: string, isError = false): void => {
         if (!mounted) return;
@@ -593,15 +569,14 @@ export function mountCloudVaultPanel(callbacks: {
     btnSyncNow.addEventListener('click', onSyncNow);
     btnResetVault.addEventListener('click', onResetVault);
 
-    void refresh().then(() => silentAutoSync()).catch(() => {});
+    const stopActivity = observeWorkbenchActivity(
+        () => mounted && !externalBusy && !internalBusy,
+        refresh,
+    );
+    void refresh().catch(() => {});
 
     return {
         refresh,
-        onDomainChanged(changedAccountId: string) {
-            void defaultCloudSyncEngine.reconcilePostToggleAccount(changedAccountId)
-                .then(() => refresh())
-                .catch(() => {});
-        },
         setBusy(busy: boolean) {
             externalBusy = busy;
             paint();
@@ -609,8 +584,7 @@ export function mountCloudVaultPanel(callbacks: {
         unmount() {
             mounted = false;
             clearModalState();
-            window.removeEventListener('online', onOnline);
-            window.removeEventListener('focus', onWindowFocus);
+            stopActivity();
             btnToggleRekey.removeEventListener('click', onToggleRekey);
             btnGenerateOneTimeKey.removeEventListener('click', onGenerateOneTimeKey);
             btnCopyKey.removeEventListener('click', onCopyKey);

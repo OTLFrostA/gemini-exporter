@@ -1,4 +1,5 @@
-import { installDomainStorage } from '../src/runtime/api/domainStorage.js';
+import { flushDomainChanges, notifyDomainChanged } from '../src/runtime/api/domainChanges.js';
+import { installExtensionPageStorage } from '../src/runtime/api/domainStorage.js';
 import { acknowledgePendingChanges, listPendingChanges } from '../src/l3a/batchStorageService.js';
 import { clearStoredAccountScanRecords, deleteStoredConversation } from '../src/l3a/storageService.js';
 import { applicationHost } from '../src/application/host.js';
@@ -1699,7 +1700,7 @@ test('a failed pending marker aborts the entire local write without a commit not
     } finally { stop?.(); env.restore(); }
 });
 
-test('Popup commits wake the background with account identity only and survive a failed outbox handoff', async t => {
+test('Extension page commits wake the background with account identity only and survive a failed outbox handoff', async t => {
     const env = indexStorage();
     try {
         await env.ready;
@@ -1713,9 +1714,14 @@ test('Popup commits wake the background with account identity only and survive a
         const account = await getOrCreateAccount('gemini', 'popup-handoff');
         const messages: unknown[] = [];
         t.mock.method(chrome.runtime, 'sendMessage', async (message: unknown) => { messages.push(message); });
-        installDomainStorage('popup');
+        installExtensionPageStorage();
         await ingestIndexes(account.id, [{ conversationId: 'popup', fields: { title: 'Local only', titleSource: 'provider' } }]);
+        await new Promise(resolve => setTimeout(resolve, 0));
         assert.deepEqual(messages, [{ action: 'domainChanged', accountId: account.id }]);
+        await ingestIndexes(account.id, [{ conversationId: 'popup', fields: { updatedAt: 100 } }]);
+        notifyDomainChanged(account.id);
+        flushDomainChanges();
+        assert.deepEqual(messages, Array(2).fill({ action: 'domainChanged', accountId: account.id }));
         const before = await listPendingChanges();
         assert.equal(before.length, 1);
         env.fail('outbox');

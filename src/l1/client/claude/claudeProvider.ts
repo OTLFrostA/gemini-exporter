@@ -122,3 +122,5 @@ export class ClaudeProvider implements AIProvider {
         return this.resources ? this.resources.acquire(key, asset, signal, remote, onDiagnostic, this.id) : remote();
     }
 }
+
+export const createClaudeProvider = (resources: SourceResourceContext) => new ClaudeProvider({ resources });

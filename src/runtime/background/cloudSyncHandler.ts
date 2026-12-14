@@ -20,16 +20,30 @@ export function initCloudSyncBackground(): void {
     resume();
 }
 
-/** Trigger background outbox reconciliation when an extension context broadcasts `domainChanged`. */
-export function handleCloudSyncMessage(message: unknown, sender?: chrome.runtime.MessageSender): void {
-    if (!acceptsExtensionSender(sender)) return;
-    if (!message || typeof message !== 'object' || !('action' in message)) {
-        return;
+let activeCheck: Promise<void> | undefined;
+async function syncIfReady(): Promise<void> {
+    const status = await defaultCloudSyncEngine.getStatusSnapshot();
+    if (!status.enabled || !status.connected || !status.hasRecoveryKey
+        || status.folderPermissionRequired || status.keyMismatch) return;
+    await defaultCloudSyncEngine.syncNow(undefined, 'automatic');
+}
+
+export function handleCloudSyncMessage(
+    message: unknown, sender: chrome.runtime.MessageSender, respond: () => void,
+): boolean {
+    if (!acceptsExtensionSender(sender) || !message || typeof message !== 'object' || !('action' in message)) return false;
+    if (message.action === 'workbenchActive') {
+        if (sender.url?.split(/[?#]/)[0] !== chrome.runtime.getURL('src/ui/options/options.html')) return false;
+        activeCheck ??= syncIfReady().catch(error => {
+            console.warn('[CloudSync] Automatic sync failed:', error);
+        }).finally(() => { activeCheck = undefined; });
+        void activeCheck.then(() => respond());
+        return true;
     }
     if (message.action === 'domainChanged' && 'accountId' in message && isAccountId(message.accountId)) {
-        const accountId = message.accountId;
-        void defaultCloudSyncEngine.reconcilePostToggleAccount(accountId).catch(error => {
+        void defaultCloudSyncEngine.reconcilePostToggleAccount(message.accountId).catch(error => {
             console.warn('[CloudSync] Post-toggle reconciliation failed:', error);
         });
     }
+    return false;
 }

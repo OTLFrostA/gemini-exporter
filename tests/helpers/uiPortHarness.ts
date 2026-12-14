@@ -12,7 +12,8 @@ export class DriveAuthError extends Error {
 }
 export const isDriveDeliveryConfigured = async () => false;
 export const connectDriveDelivery = async () => { throw new Error('Drive is disabled in the UI fixture'); };
-export const installDomainStorage = () => {};
+export const installExtensionPageStorage = () => {};
+export const observeWorkbenchActivity = () => () => {};
 export const OperationError = h.OperationError ??= class extends Error {
  constructor(code, message, httpStatus, options) {
   super(message, options);

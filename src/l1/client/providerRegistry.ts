@@ -1,28 +1,26 @@
-import type { AIProvider } from "./aiProvider.js";
+import type { AIProvider } from './aiProvider.js';
+import type { SourceResourceContext } from '../resources/sourceResources.js';
+
+export type ProviderFactory = (resources: SourceResourceContext) => AIProvider;
 
 export class ProviderRegistryClass {
-    private providers = new Map<string, AIProvider>();
+    private readonly factories = new Map<string, ProviderFactory>();
 
-    register(provider: AIProvider): void {
-        if (!provider || !provider.id) {
-            throw new Error('Invalid provider: id is required');
+    register(id: string, factory: ProviderFactory): void {
+        if (!id) throw new Error('Invalid provider: id is required');
+        const existing = this.factories.get(id);
+        if (existing && existing !== factory) {
+            console.warn(`[ProviderRegistry] duplicate registration for id "${id}": replacing factory`);
         }
-        const existing = this.providers.get(provider.id);
-        if (existing && existing !== provider) {
-            console.warn(
-                `[ProviderRegistry] duplicate registration for id "${provider.id}": ` +
-                `replacing "${existing.name}" with "${provider.name}"`
-            );
-        }
-        this.providers.set(provider.id, provider);
+        this.factories.set(id, factory);
     }
 
     unregister(id: string): boolean {
-        return this.providers.delete(id);
+        return this.factories.delete(id);
     }
 
-    get(id: string): AIProvider | undefined {
-        return this.providers.get(id);
+    get(id: string): ProviderFactory | undefined {
+        return this.factories.get(id);
     }
 }
 

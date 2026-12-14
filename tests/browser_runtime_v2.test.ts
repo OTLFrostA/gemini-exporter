@@ -976,3 +976,39 @@ test('domain invalidation and Vault accept only extension-origin tabs', t => {
     assert.equal(acceptsExtensionSender(sender), false);
     assert.equal(acceptsExtensionSender({ ...page, tab: { id: 1 } }), true);
 });
+
+test('only workbench pages share one automatic sync and the next event rechecks eligibility', async t => {
+    const previous = global.chrome;
+    t.after(() => { global.chrome = previous; });
+    const getURL = (path: string) => 'chrome-extension://ext/' + path;
+    global.chrome = { runtime: { id: 'ext', getURL } } as typeof chrome;
+    const origin = { id: 'ext', url: getURL('src/ui/options/options.html#settings') };
+    const message = { action: 'workbenchActive' };
+    const status = { enabled: true, connected: true, hasRecoveryKey: true, folderPermissionRequired: false, keyMismatch: false };
+    let reads = 0;
+    const calls: string[] = [];
+    const { handleCloudSyncMessage } = load('src/runtime/background/cloudSyncHandler.ts', {
+        'src/application/vault/cloudSyncEngine.js': {
+            defaultCloudSyncEngine: {
+                async getStatusSnapshot() { reads++; return status; },
+                async syncNow(_signal: undefined, mode: string) { calls.push(mode); },
+            },
+        },
+    });
+    for (const untrusted of [sender, { ...origin, id: 'other' }, { ...origin, url: getURL('src/ui/popup/popup.html') }]) {
+        assert.equal(handleCloudSyncMessage(message, untrusted, () => assert.fail()), false);
+    }
+    assert.equal(reads, 0);
+    const activate = () => invoke(handleCloudSyncMessage, message, origin);
+    await Promise.all([activate(), activate()]);
+    assert.equal(reads, 1);
+    assert.deepEqual(calls, ['automatic']);
+    for (const key of ['enabled', 'connected', 'hasRecoveryKey', 'folderPermissionRequired', 'keyMismatch'] as const) {
+        status[key] = !status[key];
+        await activate();
+        status[key] = !status[key];
+    }
+    assert.deepEqual(calls, ['automatic']);
+    await activate();
+    assert.deepEqual(calls, ['automatic', 'automatic']);
+});

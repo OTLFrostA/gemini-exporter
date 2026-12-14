@@ -20,7 +20,6 @@ import { geminiRpcPacket } from "./fixtures/providers/geminiRpcCapture.js";
 import { parseList } from "../src/l1/parsers/gemini/rpc/parseList.js";
 import { observeDomainChanges } from "../src/runtime/api/domainChanges.js";
 import { indexStorage } from "./helpers/indexStorage.js";
-import { defaultGeminiProvider } from "../src/l1/client/gemini/geminiProvider.js";
 import { ProviderRegistry } from "../src/l1/client/providerRegistry.js";
 import { scanAll } from "../src/application/sync/scanController.js";
 import { listGen as geminiListGen } from "./fixtures/providers/gemini.js";
@@ -342,10 +341,10 @@ test('production scan entry admits one pagination call per account and releases 
     const started = new Promise<void>(resolve => { entered = resolve; });
     let calls = 0;
     let first: ReturnType<typeof scanAll> | undefined;
-    const provider = Object.create(defaultGeminiProvider) as typeof defaultGeminiProvider;
+    const provider = new GeminiProvider();
     provider.listConversations = async () => { calls++; entered(); await gate; return 'source_end'; };
     ProviderRegistry.unregister('gemini');
-    ProviderRegistry.register(provider);
+    ProviderRegistry.register('gemini', () => provider);
     try {
         first = scanAll({ accountId: ACCOUNT_UUID });
         await started;
@@ -360,7 +359,7 @@ test('production scan entry admits one pagination call per account and releases 
     } finally {
         release(); await first;
         ProviderRegistry.unregister('gemini');
-        if (original) ProviderRegistry.register(original);
+        if (original) ProviderRegistry.register('gemini', original);
         store.restore();
     }
 });
@@ -373,7 +372,7 @@ test('failed scan retains the bound parser diagnostics without establishing cove
     const provider = new GeminiProvider({ getConversationList: async () => parsed,
         getConversationDetail: async () => sourceDetail() }, async () => 'u0');
     ProviderRegistry.unregister('gemini');
-    ProviderRegistry.register(provider);
+    ProviderRegistry.register('gemini', () => provider);
     try {
         const result = await scanAll({ accountId: ACCOUNT_UUID });
         assert.equal(result.status, 'error');
@@ -385,7 +384,7 @@ test('failed scan retains the bound parser diagnostics without establishing cove
         assert.equal((await getCoverage__s4(ACCOUNT_UUID, 'recent'))?.range ?? null, null);
     } finally {
         ProviderRegistry.unregister('gemini');
-        if (original) ProviderRegistry.register(original);
+        if (original) ProviderRegistry.register('gemini', original);
         store.restore();
     }
 });
@@ -399,13 +398,13 @@ test('active scan publishes committed pages without waiting for the view to refr
     const notifications: string[] = [];
     let finishedViewReads = 0;
     const stop = observeDomainChanges(async id => { notifications.push(id); await gate; finishedViewReads++; });
-    const provider = Object.create(defaultGeminiProvider) as typeof defaultGeminiProvider;
+    const provider = new GeminiProvider();
     provider.listConversations = async options => {
         await options.onPageCommitted?.({ page: 1, totalObserved: 50 });
         await options.onPageCommitted?.({ page: 2, totalObserved: 100 });
         return 'source_end';
     };
-    ProviderRegistry.unregister('gemini'); ProviderRegistry.register(provider);
+    ProviderRegistry.unregister('gemini'); ProviderRegistry.register('gemini', () => provider);
     try {
         const result = await scanAll({ accountId: ACCOUNT_UUID });
         assert.equal(result.status, 'complete');
@@ -416,7 +415,7 @@ test('active scan publishes committed pages without waiting for the view to refr
         assert.equal(finishedViewReads, 2);
     } finally {
         release(); stop(); ProviderRegistry.unregister('gemini');
-        if (original) ProviderRegistry.register(original);
+        if (original) ProviderRegistry.register('gemini', original);
         store.restore();
     }
 });
@@ -662,11 +661,11 @@ async function fixture(run: (env: ReturnType<typeof indexStorage>, provider: (pa
                 if(!result) throw new Error('Unexpected page request');
                 return result;
             }},async()=> 'u2');
-            ProviderRegistry.unregister('gemini');ProviderRegistry.register(p);return p;
+            ProviderRegistry.unregister('gemini');ProviderRegistry.register('gemini', () => p);return p;
         };
         await run(env,provider);
     } finally {
-        ProviderRegistry.unregister('gemini');if(previous)ProviderRegistry.register(previous);env.restore();
+        ProviderRegistry.unregister('gemini');if(previous)ProviderRegistry.register('gemini', previous);env.restore();
     }
 }
 const limit = (): ListParseResult => ({...sourceList('G_SOURCE_EMPTY_01'), failure:'hit_google_limit',pageEvidence:{valid:false,ordered:false,keys:[]}});
