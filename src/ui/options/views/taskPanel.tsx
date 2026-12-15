@@ -91,9 +91,7 @@ export function TaskPanel({ failureHost, ...props }: TaskPanelProps & { failureH
     const determinateTask = exporting || task.kind === 'takeout';
     const indeterminate = scanning && !determinateTask;
     const message = feedback.kind === 'empty' ? '' : typeof feedback.message === 'function' ? feedback.message() : feedback.message;
-    const metrics = feedback.kind === 'progress' && feedback.metrics
-        ? typeof feedback.metrics === 'function' ? feedback.metrics() : feedback.metrics
-        : undefined;
+    const metrics = feedback.kind === 'progress' ? feedback.metrics?.() : undefined;
     return <>
         <p id="exportOptionsLock" role="status" hidden={!exporting} style={{ margin: 0, textAlign: 'center', fontSize: 12, lineHeight: 1.5 }}>
             {text('Exporting — options are locked', '导出中，选项已锁定')}
