@@ -22,7 +22,7 @@ export function bindSettingsAndDeliveryControls(deps: {
     readonly render: () => void;
     readonly status: (message: UiMessage, level?: LogLevel, rawLogMessage?: string) => void;
     readonly statusError: (error: unknown, level?: LogLevel) => void;
-    readonly clearStatus?: () => void;
+    readonly clearStatus: () => void;
 }) {
     const moreActionsButton = control('button', 'btnMoreActions');
     const moreActionsMenu = el('moreActionsMenu');
@@ -99,7 +99,7 @@ export function bindSettingsAndDeliveryControls(deps: {
             ? Directory.getPendingPermissionHandle() ? Directory.reauthorizeDirHandle() : Directory.requestDirHandle()
             : undefined;
         const priorDelivery = settings.exportDelivery;
-        if (!permission) deps.clearStatus?.();
+        if (!permission) deps.clearStatus();
         deps.setSettings({ ...settings, exportDelivery });
         void runSettingsWrite(async () => {
             try {
